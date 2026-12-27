@@ -9,6 +9,7 @@
 
 ## 導航與頁面架構
 
+- 🟡 將「危險操作」設定頁改名為「工程開發工具」（名稱待定），在頁內清楚顯示 App 版號／建置資訊，移除設定總覽底部的隱藏小字；新增可觸發短、長及連續 Toast 的測試按鈕，純 UI 測試、不寫入交易或同步。現有清除、重置等危險操作保留獨立警示與確認防護。計劃書待補。
 - 🟡 強化 `SyncStatusPage` 的互動，例如提供只看失敗 / 只看待同步的篩選，以及更清楚的重試導向操作。待驗收各篩選及整批重試。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
 - 🟢 評估為非首頁頁面引入共用 page-shell pattern，讓 layout chrome 維持一致，同時讓 `App.tsx` 持續聚焦於 routing 與 shared state。（計劃：[shared-page-shell.md](docs/todo-references/shared-page-shell.md)）
 - 🟡 把 `SettingsPage` 剩下的設定資料 state（`defaultCurrency`／`enabledCurrencies`／Gemini key／同步設定）與對應的 db 寫入 handler 抽成 `useSettingsData` hook，container 再瘦一截，邏輯也能獨立測試。風險低，是 SettingsPage 拆解「container／hook 管 db、Section 管 UI」的延伸。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
