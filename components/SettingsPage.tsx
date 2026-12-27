@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  AlertOctagon,
+  Wrench,
   ArrowLeft,
   ArrowUpDown,
   ChevronRight,
@@ -29,10 +29,6 @@ import ImportExportSection, { type ImportCommitResult } from './settings/ImportE
 import DangerZoneSection from './settings/DangerZoneSection';
 import { SETTINGS_SECTION_COPY } from './settings/settingsSectionCopy';
 import { GEMINI_API_KEY_SETTING_KEY, PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY, HOME_NAV_ARROWS_VISIBLE_SETTING_KEY, ERROR_BANNER_VISIBLE_SETTING_KEY, getGeminiApiKey } from '../preferences';
-
-// __BUILD_TIME__ is baked in as UTC ISO; CI builds run in UTC, so render it in
-// the viewer's own timezone instead.
-const buildTime = format(new Date(__BUILD_TIME__), 'yyyy-MM-dd HH:mm');
 
 export type SettingsSectionPage = keyof typeof SETTINGS_SECTION_COPY;
 
@@ -310,9 +306,9 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       section: 'danger',
       title: SETTINGS_SECTION_COPY.danger.title,
       description: SETTINGS_SECTION_COPY.danger.description,
-      meta: '重置 / 範例資料',
-      icon: AlertOctagon,
-      accentClassName: 'border-red-400/20 bg-red-500/12 text-red-200',
+      meta: '建置資訊 / Toast 測試',
+      icon: Wrench,
+      accentClassName: 'border-slate-400/20 bg-slate-500/12 text-slate-200',
     },
   ];
 
@@ -468,12 +464,6 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             </p>
           )}
           {renderSection()}
-          <p className="pt-6 text-center text-[10px] font-bold uppercase tracking-[0.4em] text-gray-700 opacity-15">
-            Cozy Pocket • Minimalism
-          </p>
-          <p className="pt-2 text-center font-mono text-[11px] tracking-wide text-gray-700 opacity-15">
-            v{__APP_VERSION__} · {__BUILD_COMMIT__} · {buildTime}
-          </p>
         </div>
       </div>
     </div>
