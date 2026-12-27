@@ -16,7 +16,7 @@
 | 機制 | 實作位置 | 適用情境 | 是否適合改 swal |
 | --- | --- | --- | --- |
 | `confirmAction()` swal dialog | `services/dialogService.ts` | 危險操作、不可逆操作、需要繼續 / 取消的明確決策 | 已使用 |
-| 全域 toast | `App.tsx` 的 `SuccessToast` / `showToast()` | 短成功訊息、連線狀態、操作摘要，含交易新增 / 修改 / 刪除成功 | 通常不適合 |
+| 全域 toast | `App.tsx` 的 `Toast` / `showToast()` | 短成功訊息、連線狀態、操作摘要，含交易新增 / 修改 / 刪除成功 | 通常不適合 |
 | 頁內 status | 各設定子頁自管，共用 `components/settings/SettingsFeedbackCard.tsx`；補送同步類流程的文案來自 `services/notificationMessageService.ts` | 長訊息、部分成功、同步失敗、離線待同步、預覽提醒、表單前置條件提醒 | 通常不適合 |
 | inline validation / inline error | `AddTransactionModal` | 可立即修正的表單錯誤、AI 解析錯誤、離線提示 | 不適合 |
 | 同步狀態頁 | `SyncStatusPage`、`TransactionItem` | 可回看、可追蹤的同步狀態與單筆錯誤詳情 | 不適合 |
@@ -59,7 +59,7 @@
 
 ## Toast 盤點
 
-全域 toast 由 `App.tsx` 的 `showToast()` 控制，顯示時間為 1800ms。用途是短句、非阻擋、可消失的摘要。
+全域 toast 由 `App.tsx` 的 `showToast()` 控制，依字數停留 1800–4500ms，再用約 200ms 向下淡出。新訊息會取消前一則的退場並重新計時。用途是短句、非阻擋、可消失的摘要。
 
 | 來源 | 文案類型 | 目的 | 建議 |
 | --- | --- | --- | --- |
