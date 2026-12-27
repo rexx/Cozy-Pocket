@@ -20,6 +20,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   await db.delete();
 });
@@ -123,4 +124,83 @@ test('a stale upload cannot mark an already edited row as syncing', async () => 
   await running;
   expect(during).toEqual(edited);
   expect(await db.transactions.get(original.id)).toEqual(edited);
+});
+
+test.each(['missing', 'older'])('year push to %s cloud skips a replaced snapshot', async (cloud) => {
+  const read = db.transactions.toArray.bind(db.transactions);
+  vi.spyOn(db.transactions, 'toArray').mockImplementationOnce(async () => {
+    const snapshot = await read();
+    await db.transactions.put(edited);
+    return snapshot;
+  });
+  const uploads = [];
+  vi.stubGlobal('fetch', async (_, { body }) => {
+    const { action, items } = JSON.parse(body.get('payload'));
+    if (action === 'get') {
+      const older = { ...original, type: '\u652f\u51fa', updatedAt: original.updatedAt - 1 };
+      return Response.json({ status: 'success', items: cloud === 'missing' ? [] : [older] });
+    }
+    uploads.push(...items);
+    return Response.json({ status: 'success', results: [{ id: original.id, status: 'success' }] });
+  });
+  const { report } = await pullTransactionsFromCloud('2023');
+  expect.soft(report.status).toBe('partial');
+  expect(uploads).toEqual([]);
+  expect(report.entries).toMatchObject([{ transactionId: original.id, reason: 'local_write_failed' }]);
+  expect(await db.transactions.get(original.id)).toEqual(edited);
+});
+
+test.each(['deleted', 'edited', 'synced', 'mixed'])('pending sweep skips the %s row in the next batch', async (change) => {
+  // Numeric strings sort before "synthetic", placing it first in batch two.
+  await db.transactions.bulkPut(Array.from({ length: 50 }, (_, i) => ({ ...original, id: String(i) })));
+  if (change === 'mixed') await db.transactions.put({ ...original, id: 'z' });
+  const sent = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const uploads = [];
+  vi.stubGlobal('fetch', async (_, { body }) => {
+    const { items } = JSON.parse(body.get('payload'));
+    uploads.push(items);
+    if (uploads.length === 1) {
+      sent.resolve();
+      await resume.promise;
+    } else if (uploads.length > 2) {
+      throw new Error('duplicate upload failed');
+    }
+    return Response.json({ status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
+  });
+
+  const progress = vi.fn();
+  const running = syncPendingTransactions(progress);
+  await sent.promise;
+  expect(uploads[0]).toHaveLength(50);
+  if (change === 'deleted' || change === 'mixed') await db.transactions.delete(original.id);
+  if (change === 'edited') await db.transactions.put(edited);
+  if (change === 'synced') await syncCreateItems([original]);
+  resume.resolve();
+  const results = await running;
+  const current = await db.transactions.get(original.id);
+  if (change === 'mixed') {
+    expect(uploads[1]).toMatchObject([{ id: 'z' }]);
+    expect(results.at(-1)).toMatchObject({ id: 'z', status: 'success' });
+    expect((await db.transactions.get('z')).syncStatus).toBe('synced');
+    return;
+  }
+  if (change === 'synced') expect.soft(current.syncStatus).toBe('synced');
+  if (change === 'deleted') expect(current).toBeUndefined();
+  if (change === 'edited') expect(current).toEqual(edited);
+  expect(uploads).toHaveLength(change === 'synced' ? 2 : 1);
+  expect(results).toHaveLength(50);
+  expect(progress).toHaveBeenLastCalledWith({ processed: 51, total: 51, failed: 0 });
+});
+
+test('annual reconciliation still pushes a synced row missing from the cloud', async () => {
+  await db.transactions.update(original.id, { syncStatus: 'synced' });
+  const { sent, finish, uploads } = delayUpload();
+  const running = pullTransactionsFromCloud('2023');
+  await sent;
+  finish();
+  const { report } = await running;
+  expect(uploads[0]).toMatchObject([{ id: original.id, version: 1 }]);
+  expect(report.summary.insertedLocalOnlyToCloud).toBe(1);
+  expect((await db.transactions.get(original.id)).syncStatus).toBe('synced');
 });

@@ -147,18 +147,23 @@ const cloneTransactionSnapshot = (tx: Transaction): Transaction => ({
   lastSyncError: tx.lastSyncError,
 });
 
-// Dexie runs the check and mutation in one read-write transaction. Returning
-// false skips the write, and missing rows are never recreated.
-const updateUploadStatus = (
+const updateUploadStatus = async (
   sent: Transaction,
   syncStatus: Transaction['syncStatus'],
-  lastSyncError?: string
-) => db.transactions.where('id').equals(sent.id).modify((current) => {
-  if (compareLocalAndCloud(current, sent) !== 'same') return false;
-  if (syncStatus === 'error' && current.syncStatus === 'synced') return false;
-  current.syncStatus = syncStatus;
-  current.lastSyncError = lastSyncError;
-});
+  lastSyncError?: string,
+  skipSynced = false
+): Promise<boolean> => {
+  // Dexie modify counts matching keys even when the callback skips the write.
+  let applied = false;
+  await db.transactions.where('id').equals(sent.id).modify((current) => {
+    if (compareLocalAndCloud(current, sent) !== 'same') return false;
+    if (current.syncStatus === 'synced' && (skipSynced || syncStatus === 'error')) return false;
+    current.syncStatus = syncStatus;
+    current.lastSyncError = lastSyncError;
+    applied = true;
+  });
+  return applied;
+};
 
 const getSyncConfig = async (): Promise<SyncConfig | null> => {
   const [apiUrlSetting, tokenSetting] = await Promise.all([
@@ -1095,8 +1100,14 @@ export const syncPendingTransactions = async (
   let failed = 0;
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
-    const batch = pending.slice(i, i + BATCH_SIZE);
-    for (const item of batch) await updateUploadStatus(item, 'syncing');
+    const candidates = pending.slice(i, i + BATCH_SIZE);
+    const batch: Transaction[] = [];
+    // Recheck the whole batch after earlier requests, without holding a lock over fetch.
+    await db.transaction('rw', db.transactions, async () => {
+      for (const item of candidates) {
+        if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
+      }
+    });
     onProgress?.({
       processed,
       total: pending.length,
@@ -1105,7 +1116,7 @@ export const syncPendingTransactions = async (
     const batchResults = await syncCreateItemsWithConfig(config, batch);
     await applyResultsToLocal(batch, batchResults);
     allResults.push(...batchResults);
-    processed += batch.length;
+    processed += candidates.length;
     failed += batchResults.filter((result) => result.status === 'error').length;
     onProgress?.({
       processed,
