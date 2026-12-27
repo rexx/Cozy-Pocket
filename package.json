@@ -11,6 +11,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "docs:check": "node scripts/docs-check.mjs",
+    "bundle:check": "node scripts/bundle-check.mjs",
     "icons:generate": "node scripts/generate-icons.mjs"
   },
   "dependencies": {
