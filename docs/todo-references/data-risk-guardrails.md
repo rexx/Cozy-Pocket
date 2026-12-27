@@ -57,6 +57,7 @@
 - 純型別變更，不改 runtime 行為，payload 內容不變。
 
 ### Step 3 — 程式層：GAS 欄位索引派生化
+本輪僅做欄位對照預檢（`worktrees/gas-column-preflight`）。執行 `node scripts/check-gas-columns.mjs`，以記憶體模擬表檢查 15 欄的順序、寫入、回讀及版本索引。無 UI 變更，不呼叫 Google 服務。實際索引派生與部署仍待處理。
 
 - `docs/google-apps-script-phase1.js` 中 `loadRecordMap` / `processGetItems` 的 `row[13]`、`row[14]` 等寫死 index，改由 `SHEET_HEADERS.indexOf(...)` 派生的常數取得（例如 `const COL_UPDATED_AT = SHEET_HEADERS.indexOf('updatedAt')`），消除欄位順序的雙重維護。
 - 行為不變（index 值相同），但之後調整 `SHEET_HEADERS` 只需改一處。
