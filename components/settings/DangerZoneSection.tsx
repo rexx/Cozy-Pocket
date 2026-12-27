@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { Transaction } from '../../types';
 import { formatCurrencyAmount } from '../../constants';
 import { confirmAction } from '../../services/dialogService';
+import DeveloperToolsPanel from './DeveloperToolsPanel';
 import SettingsSection, {
   sectionCyanButtonClassName,
   sectionLabelClassName,
@@ -142,6 +143,11 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
 
   return (
     <SettingsSection>
+      <DeveloperToolsPanel onNotify={onNotify} />
+      <div className="border-t border-red-400/30 pt-5 text-red-300">
+        <h2 className="font-black">危險操作</h2>
+        <p className="mt-1 text-sm">以下操作會變更資料。重置會清除所有本機資料，無法復原。</p>
+      </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">

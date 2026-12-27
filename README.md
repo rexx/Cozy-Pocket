@@ -168,8 +168,8 @@ this.version(2).stores({
 *   `首頁`：日期切換、每日交易列表、本月摘要卡，以及前往搜尋／資料與設定／同步狀態的入口；日曆可切換週／月模式，並依模式左右滑動切週或切月，交易列表可左右滑動切日。本月與本日摘要在多幣別時會以一致圖示標示，避免以文字或 emoji 佔用摘要空間；交易列表的支付方式可依偏好顯示為文字或圖示，預設為文字。
 *   `搜尋`：搜尋名稱、商家、備註、tag、類別與幣別，顯示搜尋結果並可直接編輯。
 *   `統計`：分為「總覽」與「趨勢」兩個分頁。總覽提供月份／年份切換，tag、支付方式與類別篩選，收入／支出明細展開，依類別彙整以及依商家彙整的金額與筆數分析；趨勢以近 12 個月滾動視窗的堆疊長條圖呈現每月收支組成，並共用同一組篩選條件（見 §6.14）。
-*   `資料與設定`：提供設定入口清單；偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與危險操作會進入各自設定子頁。
-*   `資料與設定` 每一頁（含所有設定子頁）最底部固定顯示建置識別 `v<version> · <commit> · <build 時間>`，三個值都在 build 時烤進 bundle。樣式與上方的 `Cozy Pocket • Minimalism` 裝飾字一致，只是改用等寬字讓 commit hash 好認。
+*   `資料與設定`：提供設定入口清單；偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與開發工具會進入各自設定子頁。
+*   「資料與設定」→「開發工具」顯示 App 版本（package.json）、Git 提交短碼與建置時間（裝置本地時間）。三者都在建置時寫入，設定頁底部不再顯示。
 *   `商家管理`（設定子頁）：提供可搜尋與逐批載入的商家清單、受影響交易預覽與商家更名操作。
 *   `同步狀態`：顯示待同步／同步中／已同步／失敗統計、交易清單、預設隱藏已同步項目的篩選、詳細錯誤、手動同步入口，以及可直接點入編輯的交易項目。
 *   `新增／編輯交易`：唯一保留的 overlay，會覆蓋在目前主頁面上，關閉後返回原頁；編輯模式底部會顯示單筆同步狀態與可用的單筆上傳操作。modal 開啟時不會自動 focus 金額輸入框，避免在 iPhone PWA 上一開啟就彈出虛擬鍵盤；使用者點擊欄位後再彈出。（切到 AI tab 時仍會自動 focus AI 輸入框，見 §6.2。）
@@ -192,14 +192,14 @@ this.version(2).stores({
 ├─ Tag 管理（設定子頁）
 ├─ 商家管理（設定子頁）
 ├─ 匯入匯出（設定子頁）
-└─ 危險操作（設定子頁）
+└─ 開發工具（設定子頁）
 
 任一主頁面
 └─ 新增／編輯交易（overlay）
 ```
 
 *   `搜尋`、`統計`、`資料與設定`、`同步狀態` 都屬於主頁面層級。
-*   `資料與設定` 已改為設定入口清單，偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與危險操作各自進入設定子頁。
+*   `資料與設定` 已改為設定入口清單，偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與開發工具各自進入設定子頁。
 *   `新增／編輯交易` 可從多個主頁面進入，但仍維持 overlay 呈現。
 
 #### 6.5.3 頁面元件對應
@@ -218,7 +218,7 @@ this.version(2).stores({
 *   `Tag 管理`：`components/settings/TagManagementSection.tsx`
 *   `商家管理`：`components/settings/MerchantManagementSection.tsx`
 *   `匯入匯出`：`components/settings/ImportExportSection.tsx`
-*   `危險操作`：`components/settings/DangerZoneSection.tsx`
+*   `開發工具`：`components/settings/DangerZoneSection.tsx`
 
 `App.tsx` 以 `AppView` 字串對應：主頁面 `home` / `search` / `stats` / `settings` / `sync`、設定子頁 `settings-preferences` / `settings-ai` / `settings-sync` / `settings-tags` / `settings-merchant` / `settings-import-export` / `settings-danger`，以及獨立子頁 `pull-reports`。
 
@@ -285,7 +285,7 @@ this.version(2).stores({
 *   iOS Safari 首次上線開啟後，可透過「加入主畫面」安裝；之後離線仍可開啟 app 與操作本機資料。
 *   離線模式下可瀏覽、新增、編輯、刪除交易；雲端同步與 AI 解析暫停。
 *   iOS standalone PWA 目前**不要**使用 `viewport-fit=cover`，也**不需要** `env(safe-area-inset-*)`；版面用常數 padding，不用 `env()` 補償。
-*   Service worker 用 `autoUpdate`，換版時沒有任何提示。要確認 PWA 是否已換到新的 build，看「資料與設定」頁最底部的建置識別——其中的 commit 與 build 時間每次部署都會變。
+*   Service worker 用 `autoUpdate`，換版時沒有提示。到「資料與設定」→「開發工具」核對 Git 提交短碼與建置時間，即使版號未變也能辨識目前載入的建置。
 *   離線實作與修改重點說明請見：[PWA Offline Implementation](docs/pwa-offline-implementation.md)
 *   詳細排版注意事項請見：[PWA Layout Gotchas](docs/pwa-layout-gotchas.md)
 
@@ -351,6 +351,7 @@ this.version(2).stores({
 *   年度雲端同步完成後會導航到「同步紀錄」頁（`SyncSection` 與 `PullYearDialog` 隨即卸載），無論成功、部分失敗或失敗都改以底部 toast 呈現結果摘要，詳細報告內容改看同步紀錄頁本身；`PullYearDialog` 的頁內 status 卡片只在 `onPullFromCloud` 拋出例外時出現，渲染在 overlay 之外，因此關閉 dialog 後仍看得到。
 *   `TagManagementSection` 與 `MerchantManagementSection` 各自以 `useState` 持有選取的 tag／商家、新名稱輸入、預覽結果、送出狀態、相關交易與 inline status；container 只透過 props 傳入資料來源與 preview／replace 或 rename／get-transactions／`onDataChange`／`onOpenSyncProgress` 等 callback，不再保留這兩條流程的 state 或 handler。Tag 的兩個 callback 為 `onPreviewTagReplacement` 與 `onReplaceTag`，兩者都接受 replacement tag 陣列，空陣列即代表移除。
 *   這兩個更名子頁的選取與預覽 state 與「目前開啟的子頁」綁定；切換到其他設定子頁再返回時子頁會重新掛載，選取與預覽會重置為初始狀態（刻意行為）。
+*   「開發工具」的 Toast 測試沿用全域通知。短訊息觀察一般顯示時間，長訊息測試兩行截斷與延長停留，連續通知測試快速替換、重複文案與退場時機。重新測試或離開子頁會取消尚未送出的通知。測試不寫入交易或設定，也不觸發同步。
 *   匯入與匯出已整併在同一個 section 中，共四張子卡牌：交易 CSV 匯出／匯入，以及設定 JSON 匯出／還原（見 6.13）；危險操作區則集中清除本機資料、以及範例資料的插入與刪除（依 `sample-tx-` id prefix 辨識可刪除範圍）。
 *   `ImportExportSection` 的設定備份／還原直接呼叫 `services/settingsBackupService.ts`，不經過 `SettingsPage` container；CSV 兩條流程仍由 container 提供 callback。
 *   設定首頁會顯示目前 tag 數量與商家數量；商家數量直接取自已載入交易計算的商家用量摘要（`MerchantUsageSummary`），不額外讀取 IndexedDB。
@@ -467,7 +468,7 @@ https://rexx.github.io/Cozy-Pocket/android-chrome-192x192.png
 App 內建重置按鈕：
 
 1. 右上角進入「資料與設定」
-2. 進入「危險操作」設定子頁
+2. 進入「開發工具」設定子頁，找到「危險操作」區塊
 3. 點擊「清除本機資料並重置」
 
 此操作會執行：

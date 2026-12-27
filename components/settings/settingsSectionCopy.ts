@@ -24,7 +24,7 @@ export const SETTINGS_SECTION_COPY = {
     description: '匯入匯出交易與設定的備份檔。',
   },
   danger: {
-    title: '危險操作',
-    description: '重置本機資料，或加入範例資料。',
+    title: '開發工具',
+    description: '查看建置資訊、測試通知，或管理範例資料與重置本機資料。',
   },
 } as const;

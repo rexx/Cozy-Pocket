@@ -42,7 +42,7 @@ User action → React state + Dexie write → background sync to GAS → Google 
 - `components/stats/*.tsx` — chart components owned by the stats page
 
 **Pages (5)**: 首頁 / 搜尋 / 統計 / 資料與設定 / 同步狀態
-**Settings subpages (7)** (under 資料與設定): 偏好設定 / AI 設定 / 同步設定 / Tag 管理 / 商家管理 / 匯入匯出 / 危險操作
+**Settings subpages (7)** (under 資料與設定): 偏好設定 / AI 設定 / 同步設定 / Tag 管理 / 商家管理 / 匯入匯出 / 開發工具
 **Other subpages (1)**: 同步紀錄 (`PullReportsPage`, entered from 同步設定)
 **Overlays (1)**: 新增／編輯交易
 
@@ -274,7 +274,7 @@ Two layers, both required: the agent verifies in the Claude desktop app's in-app
 
 ### Operational reset
 
-User-facing reset: 資料與設定 → 危險操作 → 「清除本機資料並重置」 (`localStorage.clear()` + delete `CozyPocketDB` + reload).
+User-facing reset: 資料與設定 → 開發工具 → 危險操作 → 「清除本機資料並重置」 (`localStorage.clear()` + delete `CozyPocketDB` + reload).
 
 ### Where to find more
 
