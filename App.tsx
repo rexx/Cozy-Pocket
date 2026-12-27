@@ -100,10 +100,12 @@ const ErrorDisplay: React.FC<{ enabled: boolean, errors: string[], onClear: () =
   );
 };
 
-const Toast: React.FC<{ message: string }> = ({ message }) => (
+const TOAST_EXIT_MS = 200;
+
+const Toast: React.FC<{ message: string; exiting: boolean }> = ({ message, exiting }) => (
   <div
-    className="fixed left-1/2 w-max max-w-[min(24rem,calc(100vw-2rem))] z-[9998] -translate-x-1/2 transition duration-200 starting:translate-y-3 starting:opacity-0 pointer-events-none"
-    style={{ bottom: '7rem' }}
+    className={`fixed left-1/2 w-max max-w-[min(24rem,calc(100vw-2rem))] z-[9998] -translate-x-1/2 transition motion-reduce:transition-none starting:translate-y-3 starting:opacity-0 pointer-events-none ${exiting ? 'translate-y-3 opacity-0' : ''}`}
+    style={{ bottom: '7rem', transitionDuration: `${TOAST_EXIT_MS}ms` }}
   >
     <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 shadow-2xl backdrop-blur-md">
       <p className="text-sm font-bold text-emerald-200 text-center line-clamp-2 wrap-anywhere">{message}</p>
@@ -217,20 +219,23 @@ const App: React.FC = () => {
   const duplicateReopenTimerRef = useRef<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [toastMessage, setToastMessage] = useState('');
+  const [toast, setToast] = useState<{ message: string; exiting: boolean } | null>(null);
   const [isOfflineMode, setIsOfflineMode] = useState(isOffline());
   const [isSyncConfigured, setIsSyncConfigured] = useState(false);
   const toastHideTimerRef = useRef<number | null>(null);
   const isApplyingHistoryRef = useRef(false);
   const clearErrors = useCallback(() => setCapturedErrors([]), []);
   const showToast = useCallback((message: string) => {
-    setToastMessage(message);
+    setToast({ message, exiting: false });
     if (toastHideTimerRef.current !== null) {
       window.clearTimeout(toastHideTimerRef.current);
     }
     toastHideTimerRef.current = window.setTimeout(() => {
-      setToastMessage('');
-      toastHideTimerRef.current = null;
+      setToast({ message, exiting: true });
+      toastHideTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastHideTimerRef.current = null;
+      }, TOAST_EXIT_MS);
     }, Math.min(4500, Math.max(1800, message.length * 150)));
   }, []);
 
@@ -1034,7 +1039,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <Toast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <MonthlyStatsPage
           transactions={transactions}
           initialDate={selectedDate}
@@ -1056,7 +1061,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <Toast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
@@ -1101,7 +1106,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <Toast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <PullReportsPage
           reports={pullReports}
           focusReportId={focusedPullReportId}
@@ -1119,7 +1124,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <Toast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SyncStatusPage
           transactions={transactions}
           onClose={closeSyncStatusPage}
@@ -1140,7 +1145,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <Toast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SearchPage
           searchQuery={searchQuery}
           filteredTransactions={filteredTransactions}
@@ -1161,7 +1166,7 @@ const App: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-      {toastMessage && <Toast message={toastMessage} />}
+      {toast && <Toast {...toast} />}
       <HomePage
         selectedDate={selectedDate}
         calendarViewMode={calendarViewMode}
