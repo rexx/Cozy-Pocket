@@ -37,7 +37,7 @@
 
 - 🔴 將非首頁 page 改為 `React.lazy`。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
 - 🟡 將 `sweetalert2` 改為動態載入。待驗收首次確認及離線行為。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
-- 🟡 持續拆薄 `App.tsx`。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
+- 🟡 持續拆薄 `App.tsx`。設定子頁路由對照已抽出，待驗收。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 建立 bundle size baseline 與驗收門檻。建置後以 `npm run bundle:check` 比對。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
 - 🟡 評估 PWA precache 對 lazy chunk 的實際影響。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
 - 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。沿用頁面 fallback，確認視窗失敗提示待驗收。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
