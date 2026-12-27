@@ -179,7 +179,7 @@ const getSyncConfig = async (): Promise<SyncConfig | null> => {
   return { apiUrl, token };
 };
 
-const toPayloadItem = (tx: Transaction): SyncPayloadItem => ({
+export const toPayloadItem = (tx: Transaction): SyncPayloadItem => ({
   id: tx.id,
   type: tx.type,
   amount: tx.amount,
@@ -959,7 +959,7 @@ const getTransactionYear = (tx: Transaction): string => {
   return String(new Date(toEpochMillis(tx.timestamp)).getFullYear());
 };
 
-const compareLocalAndCloud = (local: Transaction, cloud: Transaction): 'cloud' | 'local' | 'same' => {
+export const compareLocalAndCloud = (local: Transaction, cloud: Transaction): 'cloud' | 'local' | 'same' => {
   const localVersion = Number(local.version || 0);
   const cloudVersion = Number(cloud.version || 0);
   if (localVersion !== cloudVersion) {

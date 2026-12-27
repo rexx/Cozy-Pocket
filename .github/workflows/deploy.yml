@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify data guardrails
+        run: npm test && node scripts/check-gas-columns.mjs
+
       - name: Build
         run: npm run build
 
