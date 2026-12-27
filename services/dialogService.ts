@@ -1,4 +1,4 @@
-import Swal, { SweetAlertIcon } from 'sweetalert2';
+import type { SweetAlertIcon } from 'sweetalert2';
 
 interface ConfirmActionOptions {
   title: string;
@@ -42,6 +42,14 @@ export const confirmAction = async ({
   icon = 'warning',
   tone = 'default',
 }: ConfirmActionOptions): Promise<boolean> => {
+  const dialog = await import('sweetalert2').catch((error: unknown) => {
+    console.error('Failed to load confirmation dialog', error);
+    window.dispatchEvent(new Event('cozy:dialog-load-failed'));
+    return null;
+  });
+  if (!dialog) return false;
+
+  const Swal = dialog.default;
   const result = await Swal.fire({
     ...baseDialogOptions,
     title,
