@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "docs:check": "node scripts/docs-check.mjs",
     "bundle:check": "node scripts/bundle-check.mjs",
-    "icons:generate": "node scripts/generate-icons.mjs"
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "test": "vitest run --dir tests"
   },
   "dependencies": {
     "@google/genai": "^1.37.0",
@@ -32,6 +33,7 @@
     "tailwindcss": "^4.2.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^1.2.0",
+    "vitest": "4.1.9"
   }
 }

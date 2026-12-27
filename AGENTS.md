@@ -165,7 +165,7 @@ Classify every change with three questions: (1) does it write to the `transactio
 
 - **Code gate: `tsc --strict`** (runs as part of `npm run build`)
 - **Docs gate: `npm run docs:check`** (`scripts/docs-check.mjs`) — validates markdown links resolve, completed references contain no plan-language, and every reference doc is linked from `TODO.md` / `CHANGELOG.md`. Run it after any docs change.
-- No tests (none. Zero. This is fine for the project's scope.)
+- Run npm test (Vitest, Node 24) for pure guardrails. The build job also verifies the offline GAS contract before deployment.
 - No ESLint / Prettier / Biome
 - CI (`.github/workflows/deploy.yml`): a `docs-check` job runs `npm run docs:check`; the `build` job runs `npm run build` and is what gates deployment.
 

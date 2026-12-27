@@ -10,7 +10,8 @@
 
 - ✅ **Step 1（AGENTS.md 紅區清單）** — commit `ff57658`。
 - ✅ **Step 2（同步 payload 型別上鎖）** — commit `ff57658`。實作與原計劃唯一差異：`SyncPayloadItem` 用 `type` alias 而非 `interface`——interface 不能賦值給 `prepareMockPullFixture` 回傳的 `Record<string, unknown>`（TypeScript issue #15300），封閉物件型別的 `type` alias 則可，且明確回傳型別註記照樣對 `toPayloadItem` 物件字面量做 excess-property 檢查。已驗證：暫加 `syncStatus` 欄位時 tsc 報 `TS2353`。
-- ⬜ **Steps 3–6** 待辦（GAS 欄位索引派生、重置確認顯示未同步筆數、CSV 匯入驗證對齊、紅區純函式單元測試）。
+- ⬜ **Steps 3–5** 待辦（GAS 欄位索引派生、重置確認顯示未同步筆數、CSV 匯入驗證對齊）。
+- 🟡 **Step 6** 已加入 Vitest 與 CI，待驗收。
 
 ## 風險分區結論（本計劃的依據）
 
@@ -57,6 +58,7 @@
 - 純型別變更，不改 runtime 行為，payload 內容不變。
 
 ### Step 3 — 程式層：GAS 欄位索引派生化
+本輪僅做欄位對照預檢（`worktrees/gas-column-preflight`）。執行 `node scripts/check-gas-columns.mjs`，以記憶體模擬表檢查 15 欄的順序、寫入、回讀及版本索引。無 UI 變更，不呼叫 Google 服務。實際索引派生與部署仍待處理。
 
 - `docs/google-apps-script-phase1.js` 中 `loadRecordMap` / `processGetItems` 的 `row[13]`、`row[14]` 等寫死 index，改由 `SHEET_HEADERS.indexOf(...)` 派生的常數取得（例如 `const COL_UPDATED_AT = SHEET_HEADERS.indexOf('updatedAt')`），消除欄位順序的雙重維護。
 - 行為不變（index 值相同），但之後調整 `SHEET_HEADERS` 只需改一處。
@@ -76,9 +78,14 @@
 
 ### Step 6 — 測試層：紅區純函式最小單元測試
 
-- 引入 `vitest`（devDependency），新增 `npm run test` script；CI（`.github/workflows/deploy.yml`）是否加 test step 由使用者決定，預設先不加、僅本地執行。
+在 `worktrees/vitest-ci` 使用 Vitest 4 與 Node 24，npm test 執行七項純函式測試。CI 建置前執行測試與 GAS 合約。
+
+
+前一輪僅在 `worktrees/guardrail-pure-tests` 做離線唯讀驗證。執行 `bash scripts/check-guardrails.sh`，以現有 Vite 相依的 esbuild 將實際服務與測試串接成暫時的記憶體模組，使用 Node 24 內建測試執行器。合成案例涵蓋下列五個函式，不修改正式匯出或 CI。這是本機驗證，此版改用 Vitest 執行相同案例。
+
+- 引入 `vitest`（devDependency），新增 `npm run test` script；CI（`.github/workflows/deploy.yml`）已在建置前執行，PR 另有唯讀工作流程。
 - 測試對象限紅區純函式：`compareLocalAndCloud`、`toEpochSeconds`、`toPayloadItem`、`splitTags` / `joinTags`。不做 UI 測試、不做 component 測試——「零測試」原則僅對紅區純函式破例，理由是這些函式錯了最痛且 `tsc` 抓不到。
-- `compareLocalAndCloud` 目前未 export，需加 export（或以 `export const __internals` 模式暴露給測試）。
+- `compareLocalAndCloud` 與 toPayloadItem 以具名匯出供測試。
 - 同步更新 AGENTS.md「Quality gates」段落，記錄此例外與範圍。
 
 ## 介面與型別
