@@ -11,6 +11,9 @@
 
 - 為 `React.lazy` 頁面設計符合現有視覺的 `Suspense` fallback。
 - 為交易 modal 與 confirm dialog 評估 idle prefetch 或接近操作時預載。
+
+在 `worktrees/dialog-recovery` 驗證首次確認視窗載入失敗時取消動作並顯示重新載入提示。保留現有頁面 fallback 與預快取，不在首頁額外預載。
+
 - 避免 fallback 造成頁面高度跳動或與 PWA safe area 衝突。
 
 ## 測試計劃

@@ -9,7 +9,7 @@
 
 ## 導航與頁面架構
 
-- 🟡 強化 `SyncStatusPage` 的互動，例如提供只看失敗 / 只看待同步的篩選，以及更清楚的重試導向操作。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
+- 🟡 強化 `SyncStatusPage` 的互動，例如提供只看失敗 / 只看待同步的篩選，以及更清楚的重試導向操作。待驗收各篩選及整批重試。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
 - 🟢 評估為非首頁頁面引入共用 page-shell pattern，讓 layout chrome 維持一致，同時讓 `App.tsx` 持續聚焦於 routing 與 shared state。（計劃：[shared-page-shell.md](docs/todo-references/shared-page-shell.md)）
 - 🟡 把 `SettingsPage` 剩下的設定資料 state（`defaultCurrency`／`enabledCurrencies`／Gemini key／同步設定）與對應的 db 寫入 handler 抽成 `useSettingsData` hook，container 再瘦一截，邏輯也能獨立測試。風險低，是 SettingsPage 拆解「container／hook 管 db、Section 管 UI」的延伸。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
 - 🟡 讓 `PreferencesSection` / `AiSection` / `SyncSection` 自管自己的持久化設定，`SettingsPage` 退成近乎純 routing。動工前要先決定「Section 不直接碰 db」的原則怎麼維持：透過 data-access hook 注入（可沿用上一條的 `useSettingsData`），或明確放寬。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
@@ -36,11 +36,11 @@
 ## Bundle / Chunk 優化待辦
 
 - 🔴 將非首頁 page 改為 `React.lazy`。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
-- 🟡 將 `sweetalert2` 改為動態載入。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
+- 🟡 將 `sweetalert2` 改為動態載入。待驗收首次確認及離線行為。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
 - 🟡 持續拆薄 `App.tsx`。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
-- 🟡 建立 bundle size baseline 與驗收門檻。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
+- 🟡 建立 bundle size baseline 與驗收門檻。建置後以 `npm run bundle:check` 比對。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
 - 🟡 評估 PWA precache 對 lazy chunk 的實際影響。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
-- 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
+- 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。沿用頁面 fallback，確認視窗失敗提示待驗收。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
 - 🟢 不優先拆 `HomePage` / `Calendar` 成 lazy chunk。（紀錄：[home-calendar-lazy-chunk-deprioritized.md](docs/todo-references/home-calendar-lazy-chunk-deprioritized.md)）
 - 🟢 不優先把 `lucide-react` 再切得更碎。（紀錄：[lucide-react-further-splitting.md](docs/todo-references/lucide-react-further-splitting.md)）
 - 🟢 不改走 CDN external 依賴。（紀錄：[cdn-external-dependencies.md](docs/todo-references/cdn-external-dependencies.md)）

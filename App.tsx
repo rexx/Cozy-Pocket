@@ -100,13 +100,15 @@ const ErrorDisplay: React.FC<{ enabled: boolean, errors: string[], onClear: () =
   );
 };
 
-const SuccessToast: React.FC<{ message: string }> = ({ message }) => (
+const TOAST_EXIT_MS = 200;
+
+const Toast: React.FC<{ message: string; exiting: boolean }> = ({ message, exiting }) => (
   <div
-    className="fixed left-1/2 z-[9998] -translate-x-1/2 animate-slide-up pointer-events-none"
-    style={{ bottom: '7rem' }}
+    className={`fixed left-1/2 w-max max-w-[min(24rem,calc(100vw-2rem))] z-[9998] -translate-x-1/2 transition motion-reduce:transition-none starting:translate-y-3 starting:opacity-0 pointer-events-none ${exiting ? 'translate-y-3 opacity-0' : ''}`}
+    style={{ bottom: '7rem', transitionDuration: `${TOAST_EXIT_MS}ms` }}
   >
     <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 shadow-2xl backdrop-blur-md">
-      <p className="text-sm font-bold text-emerald-200 whitespace-nowrap">{message}</p>
+      <p className="text-sm font-bold text-emerald-200 text-center line-clamp-2 wrap-anywhere">{message}</p>
     </div>
   </div>
 );
@@ -210,27 +212,38 @@ const App: React.FC = () => {
     total: 0,
     failed: 0,
   });
+  const manualSyncInFlightRef = useRef(false);
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
   const activeSyncTaskRef = useRef(0);
   const syncHideTimerRef = useRef<number | null>(null);
   const duplicateReopenTimerRef = useRef<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [toastMessage, setToastMessage] = useState('');
+  const [toast, setToast] = useState<{ message: string; exiting: boolean } | null>(null);
   const [isOfflineMode, setIsOfflineMode] = useState(isOffline());
   const [isSyncConfigured, setIsSyncConfigured] = useState(false);
   const toastHideTimerRef = useRef<number | null>(null);
   const isApplyingHistoryRef = useRef(false);
   const clearErrors = useCallback(() => setCapturedErrors([]), []);
   const showToast = useCallback((message: string) => {
-    setToastMessage(message);
+    setToast({ message, exiting: false });
     if (toastHideTimerRef.current !== null) {
       window.clearTimeout(toastHideTimerRef.current);
     }
     toastHideTimerRef.current = window.setTimeout(() => {
-      setToastMessage('');
-      toastHideTimerRef.current = null;
-    }, 1800);
+      setToast({ message, exiting: true });
+      toastHideTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        toastHideTimerRef.current = null;
+      }, TOAST_EXIT_MS);
+    }, Math.min(4500, Math.max(1800, message.length * 150)));
   }, []);
+
+  useEffect(() => {
+    const reportFailure = () => showToast('確認視窗載入失敗，操作已取消。請連線後重新載入');
+    window.addEventListener('cozy:dialog-load-failed', reportFailure);
+    return () => window.removeEventListener('cozy:dialog-load-failed', reportFailure);
+  }, [showToast]);
 
   const normalizeTransactionTime = (tx: Transaction): Transaction => {
     const normalizedTimestamp = toEpochSeconds(tx.timestamp);
@@ -522,6 +535,20 @@ const App: React.FC = () => {
     }
     return { total: results.length, failed: failed.length, skippedOffline: false };
   }, [refreshData, runSyncWithProgress]);
+
+  const handleSyncNow = async () => {
+    // Both buttons can fire before React renders or the first progress event arrives.
+    if (manualSyncInFlightRef.current || syncProgressUI.visible || isOffline()) return;
+    manualSyncInFlightRef.current = true;
+    setIsManualSyncing(true);
+    try {
+      await triggerPendingSync('同步狀態頁手動同步');
+    } finally {
+      manualSyncInFlightRef.current = false;
+      setIsManualSyncing(false);
+    }
+  };
+
   useEffect(() => {
     if (isLoading) return;
     void triggerPendingSync('啟動補送同步');
@@ -1018,7 +1045,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <MonthlyStatsPage
           transactions={transactions}
           initialDate={selectedDate}
@@ -1040,7 +1067,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
@@ -1085,7 +1112,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <PullReportsPage
           reports={pullReports}
           focusReportId={focusedPullReportId}
@@ -1103,14 +1130,12 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SyncStatusPage
           transactions={transactions}
           onClose={closeSyncStatusPage}
-          onSyncNow={async () => {
-            await triggerPendingSync('同步狀態頁手動同步');
-          }}
-          isSyncing={syncProgressUI.visible}
+          onSyncNow={handleSyncNow}
+          isSyncing={isManualSyncing || syncProgressUI.visible}
           isOffline={isOfflineMode}
           paymentMethodDisplayMode={paymentMethodDisplayMode}
           onTransactionClick={handleEditItem}
@@ -1126,7 +1151,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toast && <Toast {...toast} />}
         <SearchPage
           searchQuery={searchQuery}
           filteredTransactions={filteredTransactions}
@@ -1147,7 +1172,7 @@ const App: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-      {toastMessage && <SuccessToast message={toastMessage} />}
+      {toast && <Toast {...toast} />}
       <HomePage
         selectedDate={selectedDate}
         calendarViewMode={calendarViewMode}
