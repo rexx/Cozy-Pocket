@@ -234,6 +234,12 @@ const App: React.FC = () => {
     }, Math.min(4500, Math.max(1800, message.length * 150)));
   }, []);
 
+  useEffect(() => {
+    const reportFailure = () => showToast('確認視窗載入失敗，操作已取消。請連線後重新載入');
+    window.addEventListener('cozy:dialog-load-failed', reportFailure);
+    return () => window.removeEventListener('cozy:dialog-load-failed', reportFailure);
+  }, [showToast]);
+
   const normalizeTransactionTime = (tx: Transaction): Transaction => {
     const normalizedTimestamp = toEpochSeconds(tx.timestamp);
     return {
