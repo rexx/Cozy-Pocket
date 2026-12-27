@@ -100,13 +100,13 @@ const ErrorDisplay: React.FC<{ enabled: boolean, errors: string[], onClear: () =
   );
 };
 
-const SuccessToast: React.FC<{ message: string }> = ({ message }) => (
+const Toast: React.FC<{ message: string }> = ({ message }) => (
   <div
-    className="fixed left-1/2 z-[9998] -translate-x-1/2 animate-slide-up pointer-events-none"
+    className="fixed left-1/2 w-max max-w-[min(24rem,calc(100vw-2rem))] z-[9998] -translate-x-1/2 transition duration-200 starting:translate-y-3 starting:opacity-0 pointer-events-none"
     style={{ bottom: '7rem' }}
   >
     <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 shadow-2xl backdrop-blur-md">
-      <p className="text-sm font-bold text-emerald-200 whitespace-nowrap">{message}</p>
+      <p className="text-sm font-bold text-emerald-200 text-center line-clamp-2 wrap-anywhere">{message}</p>
     </div>
   </div>
 );
@@ -229,7 +229,7 @@ const App: React.FC = () => {
     toastHideTimerRef.current = window.setTimeout(() => {
       setToastMessage('');
       toastHideTimerRef.current = null;
-    }, 1800);
+    }, Math.min(4500, Math.max(1800, message.length * 150)));
   }, []);
 
   const normalizeTransactionTime = (tx: Transaction): Transaction => {
@@ -1018,7 +1018,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toastMessage && <Toast message={toastMessage} />}
         <MonthlyStatsPage
           transactions={transactions}
           initialDate={selectedDate}
@@ -1040,7 +1040,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toastMessage && <Toast message={toastMessage} />}
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
@@ -1085,7 +1085,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toastMessage && <Toast message={toastMessage} />}
         <PullReportsPage
           reports={pullReports}
           focusReportId={focusedPullReportId}
@@ -1103,7 +1103,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toastMessage && <Toast message={toastMessage} />}
         <SyncStatusPage
           transactions={transactions}
           onClose={closeSyncStatusPage}
@@ -1126,7 +1126,7 @@ const App: React.FC = () => {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-        {toastMessage && <SuccessToast message={toastMessage} />}
+        {toastMessage && <Toast message={toastMessage} />}
         <SearchPage
           searchQuery={searchQuery}
           filteredTransactions={filteredTransactions}
@@ -1147,7 +1147,7 @@ const App: React.FC = () => {
   return (
     <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
-      {toastMessage && <SuccessToast message={toastMessage} />}
+      {toastMessage && <Toast message={toastMessage} />}
       <HomePage
         selectedDate={selectedDate}
         calendarViewMode={calendarViewMode}
