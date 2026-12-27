@@ -17,6 +17,8 @@ interface SyncStatusPageProps {
 
 type SyncStatusKey = 'pending' | 'syncing' | 'synced' | 'error';
 
+type SyncFilter = SyncStatusKey | 'actionable' | 'all';
+
 const STATUS_META: Record<SyncStatusKey, { label: string }> = {
   pending: {
     label: '待同步',
@@ -51,34 +53,29 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
   paymentMethodDisplayMode,
   onTransactionClick,
 }) => {
-  const [hideSyncedItems, setHideSyncedItems] = useState(true);
+  const [filter, setFilter] = useState<SyncFilter>('actionable');
 
   const groupedCounts = useMemo(() => {
-    const buckets: Record<SyncStatusKey, Transaction[]> = {
-      pending: [],
-      syncing: [],
-      synced: [],
-      error: [],
-    };
-
-    for (const tx of transactions) {
-      buckets[getSyncStatusKey(tx)].push(tx);
-    }
-    return {
-      pending: buckets.pending.length,
-      syncing: buckets.syncing.length,
-      synced: buckets.synced.length,
-      error: buckets.error.length,
-    };
+    const counts: Record<SyncStatusKey, number> = { pending: 0, syncing: 0, synced: 0, error: 0 };
+    for (const tx of transactions) counts[getSyncStatusKey(tx)]++;
+    return counts;
   }, [transactions]);
 
   const visibleTransactions = useMemo(() => {
-    const filteredTransactions = hideSyncedItems
-      ? transactions.filter((tx) => getSyncStatusKey(tx) !== 'synced')
-      : transactions;
+    return transactions.filter((tx) => {
+      const status = getSyncStatusKey(tx);
+      return filter === 'all' || (filter === 'actionable' ? status !== 'synced' : status === filter);
+    }).sort((a, b) => toEpochMillis(b.timestamp) - toEpochMillis(a.timestamp));
+  }, [filter, transactions]);
 
-    return [...filteredTransactions].sort((a, b) => toEpochMillis(b.timestamp) - toEpochMillis(a.timestamp));
-  }, [hideSyncedItems, transactions]);
+  const emptyText = filter === 'actionable' || filter === 'all'
+    ? '目前沒有未完成的同步項目'
+    : `目前沒有「${STATUS_META[filter].label}」項目`;
+  const filterClass = (key: SyncFilter) => (
+    `min-h-11 rounded-xl border px-2 py-2 text-center text-xs font-bold ${filter === key
+      ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+      : 'border-white/10 bg-[#24273c]/60 text-gray-300'}`
+  );
 
   const statusOrder: SyncStatusKey[] = ['pending', 'syncing', 'error', 'synced'];
 
@@ -112,34 +109,40 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
 
         <div className="px-4 py-3 border-b border-white/5 grid grid-cols-4 gap-2 bg-[#1c1f30]">
           {statusOrder.map((statusKey) => (
-            <div key={statusKey} className="rounded-xl border border-white/10 bg-[#24273c]/60 px-2 py-2 text-center">
-              <p className="text-[10px] text-gray-400 font-bold">{STATUS_META[statusKey].label}</p>
-              <p className="text-sm font-black text-white mt-1 tabular-nums">{groupedCounts[statusKey]}</p>
-            </div>
+            <button
+              key={statusKey}
+              type="button"
+              className={filterClass(statusKey)}
+              aria-pressed={filter === statusKey}
+              onClick={() => setFilter(statusKey)}
+            >
+              {STATUS_META[statusKey].label}
+              <span className="block text-sm font-black mt-1 tabular-nums">{groupedCounts[statusKey]}</span>
+            </button>
           ))}
         </div>
 
-        <div className="px-4 pt-4">
-          <button
-            type="button"
-            onClick={() => setHideSyncedItems((prev) => !prev)}
-            aria-pressed={hideSyncedItems}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
-              hideSyncedItems
-                ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
-                : 'border-white/10 bg-[#24273c]/50 text-gray-300'
-            }`}
-          >
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                hideSyncedItems ? 'bg-cyan-300' : 'bg-gray-500'
-              }`}
-            />
-            隱藏已成功項目
-          </button>
+        <div className="grid grid-cols-2 gap-2 px-4 pt-3">
+          {(['actionable', 'all'] as const).map((key) => (
+            <button key={key} type="button" className={filterClass(key)} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              {key === 'all' ? '全部' : '未完成'}
+            </button>
+          ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4">
+        {groupedCounts.error > 0 && (
+          <button
+            type="button"
+            onClick={onSyncNow}
+            disabled={isSyncing || isOffline}
+            className="mx-4 mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500/15 text-xs font-bold text-cyan-200 disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={isSyncing ? 'animate-spin' : ''} />
+            {isOffline ? '離線中，連線後可重試' : isSyncing ? '同步中' : '重新同步所有未完成項目'}
+          </button>
+        )}
+
+        <div key={filter} className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4">
           {visibleTransactions.length > 0 ? (
             <div className="rounded-2xl border border-white/10 bg-[#24273c]/40 overflow-hidden">
               {visibleTransactions.map((tx) => (
@@ -165,7 +168,7 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-[11px] text-gray-600 font-bold text-center">
-              {transactions.length === 0 ? '目前沒有同步資料' : '目前沒有待處理或失敗的同步項目'}
+              {transactions.length === 0 ? '目前沒有同步資料' : emptyText}
             </div>
           )}
         </div>

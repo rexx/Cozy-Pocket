@@ -210,6 +210,8 @@ const App: React.FC = () => {
     total: 0,
     failed: 0,
   });
+  const manualSyncInFlightRef = useRef(false);
+  const [isManualSyncing, setIsManualSyncing] = useState(false);
   const activeSyncTaskRef = useRef(0);
   const syncHideTimerRef = useRef<number | null>(null);
   const duplicateReopenTimerRef = useRef<number | null>(null);
@@ -522,6 +524,20 @@ const App: React.FC = () => {
     }
     return { total: results.length, failed: failed.length, skippedOffline: false };
   }, [refreshData, runSyncWithProgress]);
+
+  const handleSyncNow = async () => {
+    // Both buttons can fire before React renders or the first progress event arrives.
+    if (manualSyncInFlightRef.current || syncProgressUI.visible || isOffline()) return;
+    manualSyncInFlightRef.current = true;
+    setIsManualSyncing(true);
+    try {
+      await triggerPendingSync('同步狀態頁手動同步');
+    } finally {
+      manualSyncInFlightRef.current = false;
+      setIsManualSyncing(false);
+    }
+  };
+
   useEffect(() => {
     if (isLoading) return;
     void triggerPendingSync('啟動補送同步');
@@ -1107,10 +1123,8 @@ const App: React.FC = () => {
         <SyncStatusPage
           transactions={transactions}
           onClose={closeSyncStatusPage}
-          onSyncNow={async () => {
-            await triggerPendingSync('同步狀態頁手動同步');
-          }}
-          isSyncing={syncProgressUI.visible}
+          onSyncNow={handleSyncNow}
+          isSyncing={isManualSyncing || syncProgressUI.visible}
           isOffline={isOfflineMode}
           paymentMethodDisplayMode={paymentMethodDisplayMode}
           onTransactionClick={handleEditItem}
