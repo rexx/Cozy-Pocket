@@ -5,7 +5,8 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
-import SettingsPage, { type SettingsSectionPage } from './components/SettingsPage';
+import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
+import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
 import SearchPage from './components/SearchPage';
 import HomePage from './components/HomePage';
@@ -36,47 +37,10 @@ import {
   migrateLegacyLocalStoragePreferences,
 } from './preferences';
 
-type AppView =
-  | 'home'
-  | 'search'
-  | 'stats'
-  | 'settings'
-  | 'settings-preferences'
-  | 'settings-ai'
-  | 'settings-sync'
-  | 'settings-tags'
-  | 'settings-merchant'
-  | 'settings-merchant-detail'
-  | 'settings-import-export'
-  | 'settings-danger'
-  | 'sync'
-  | 'pull-reports';
-
 interface AppHistoryState {
   view: AppView;
   syncReturnView?: 'home' | 'settings';
 }
-
-const SETTINGS_SECTION_VIEW_MAP: Record<SettingsSectionPage, AppView> = {
-  preferences: 'settings-preferences',
-  ai: 'settings-ai',
-  sync: 'settings-sync',
-  tags: 'settings-tags',
-  merchant: 'settings-merchant',
-  'import-export': 'settings-import-export',
-  danger: 'settings-danger',
-};
-
-const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> = {
-  'settings-preferences': 'preferences',
-  'settings-ai': 'ai',
-  'settings-sync': 'sync',
-  'settings-tags': 'tags',
-  'settings-merchant': 'merchant',
-  'settings-merchant-detail': 'merchant',
-  'settings-import-export': 'import-export',
-  'settings-danger': 'danger',
-};
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
@@ -1025,7 +989,7 @@ const App: React.FC = () => {
   const syncProgressPercent = syncProgressUI.total > 0
     ? Math.round((syncProgressUI.processed / syncProgressUI.total) * 100)
     : 0;
-  const settingsSection = SETTINGS_VIEW_SECTION_MAP[activeView] ?? null;
+  const settingsSection = getSettingsSection(activeView);
   const transactionModalProps = {
     initialDate: selectedDate,
     editingTransaction,
@@ -1075,8 +1039,8 @@ const App: React.FC = () => {
           onClose={() => navigateBack('home')}
           showMerchantDetail={activeView === 'settings-merchant-detail'}
           onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
-          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? 'settings-merchant' : 'settings')}
-          onOpenSection={(section) => setActiveView(SETTINGS_SECTION_VIEW_MAP[section])}
+          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? getSettingsView('merchant') : 'settings')}
+          onOpenSection={(section) => setActiveView(getSettingsView(section))}
           onDataChange={refreshData}
           onInsertExamples={insertExampleTransactions}
           onPreviewDeleteExamples={previewSampleTransactions}

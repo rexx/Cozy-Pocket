@@ -19,7 +19,8 @@ import { SUPPORTED_CURRENCIES, getEnabledCurrencies, getPreferredCurrency } from
 import PageHeader from './PageHeader';
 import { TagReplacementPreview, TagUsageSummary } from '../services/tagService';
 import { MerchantRenamePreview, MerchantUsageSummary } from '../services/merchantService';
-import { buildTransactionsCSV, downloadCSV, parseTransactionsFromCSV, type ImportPreview } from '../services/csvService';
+import { previewImport, commitCsvImport } from '../services/csvImportService';
+import { buildTransactionsCSV, downloadCSV, type ImportPreview } from '../services/csvService';
 import PreferencesSection from './settings/PreferencesSection';
 import AiSection from './settings/AiSection';
 import SyncSection from './settings/SyncSection';
@@ -223,30 +224,21 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     downloadCSV(buildTransactionsCSV(transactions), fileName);
   };
 
-  const parseImportFile = async (file: File): Promise<ImportPreview> => {
-    const text = await file.text();
-    const { uniqueIds, ...parsed } = parseTransactionsFromCSV(text);
-    const existing = await db.transactions.bulkGet(uniqueIds);
-    return { ...parsed, duplicateWithExistingCount: existing.filter(Boolean).length };
-  };
+  const parseImportFile = async (file: File) => previewImport(await file.text());
 
-  const commitImport = async (
-    transactions: Transaction[],
-    mode: 'overwrite' | 'append'
-  ): Promise<ImportCommitResult> => {
-    let overwrittenCount = 0;
-    if (mode === 'append') {
-      const incomingIds = Array.from(new Set(transactions.map((tx) => tx.id)));
-      const existing = await db.transactions.bulkGet(incomingIds);
-      overwrittenCount = existing.filter(Boolean).length;
-    }
-
-    if (mode === 'overwrite') await db.transactions.clear();
-    await db.transactions.bulkPut(transactions);
+  const commitImport = (
+    preview: ImportPreview,
+    mode: 'overwrite' | 'append',
+    signal: AbortSignal,
+  ): Promise<ImportCommitResult> => commitCsvImport(preview, mode, signal, async () => {
     onDataChange();
-    const syncResult = await onTriggerSync('匯入後立即同步');
-    return { ...syncResult, overwrittenCount };
-  };
+    try {
+      return await onTriggerSync('匯入後立即同步');
+    } catch {
+      // The local transaction has already committed. Do not invite a retry.
+      return { total: 0, failed: 0, skippedOffline: false, syncError: true };
+    }
+  });
 
   const resetLocalData = async (): Promise<void> => {
     localStorage.clear();

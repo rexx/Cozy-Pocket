@@ -22,7 +22,7 @@
 
 ## Tag、商家與資料維護
 
-- 🟡 評估是否將商家管理改為進頁後直接查 IndexedDB，而不是依賴 App 全量載入的 `transactions` state。（計劃：[merchant-management-indexeddb-source.md](docs/todo-references/merchant-management-indexeddb-source.md)）
+- 🟡 評估是否將商家管理改為進頁後直接查 IndexedDB，而不是依賴 App 全量載入的 `transactions` state。三組量測建議保留現有資料來源，待驗收。（計劃：[merchant-management-indexeddb-source.md](docs/todo-references/merchant-management-indexeddb-source.md)）
 - 🟡 新增商家詳情頁，從商家管理進入後查看該商家的消費趨勢、常用類別、付款方式分布與最近交易。待驗收多幣別及離線編輯返回。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
 
 ## 外觀與 App icon
@@ -31,13 +31,13 @@
 
 ## 資料安全與 Guardrail
 
-- 🟡 建立資料風險分區 guardrail（Step 1–2 已完成：AGENTS.md 紅區清單、同步 payload 型別上鎖；Step 3–5 待辦：GAS 欄位索引派生、重置確認顯示未同步筆數、CSV 匯入驗證對齊 pull）。Step 3 離線欄位預檢待驗收，正式索引派生尚未實作。Step 6 已加入 Vitest 與 CI，待驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
+- 🟡 建立資料風險分區 guardrail（Step 1–2 已完成：AGENTS.md 紅區清單、同步 payload 型別上鎖；Step 3–4 待辦：GAS 欄位索引派生、重置確認顯示未同步筆數）。Step 3 離線欄位預檢待驗收，正式索引派生尚未實作。Step 5 已加入 CSV 拒收預覽、覆寫保護與交易回滾，待驗收。Step 6 已加入 Vitest 與 CI，待驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 
 ## Bundle / Chunk 優化待辦
 
 - 🔴 將非首頁 page 改為 `React.lazy`。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
 - 🟡 將 `sweetalert2` 改為動態載入。待驗收首次確認及離線行為。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
-- 🟡 持續拆薄 `App.tsx`。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
+- 🟡 持續拆薄 `App.tsx`。設定子頁路由對照已抽出，待驗收。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 建立 bundle size baseline 與驗收門檻。建置後以 `npm run bundle:check` 比對。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
 - 🟡 評估 PWA precache 對 lazy chunk 的實際影響。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
 - 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。沿用頁面 fallback，確認視窗失敗提示待驗收。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
