@@ -78,7 +78,7 @@ const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
   tags: 'rgba(34,211,238,0.1)',
   merchant: 'rgba(245,158,11,0.12)',
   'import-export': 'rgba(245,158,11,0.12)',
-  danger: 'rgba(239,68,68,0.12)',
+  danger: 'color-mix(in oklab, var(--color-slate-500) 12%, transparent)',
 };
 
 interface SettingsOverviewItem {
