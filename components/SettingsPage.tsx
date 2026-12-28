@@ -1,3 +1,4 @@
+import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../channel';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -132,13 +133,14 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const [hasGeminiApiKey, setHasGeminiApiKey] = useState(false);
   const [syncApiUrl, setSyncApiUrl] = useState('');
   const [syncToken, setSyncToken] = useState('');
+  const [testSheetEnabled, setTestSheetEnabled] = useState(false);
 
   useEffect(() => {
     Promise.all([
       db.settings.get('defaultCurrency'),
       db.settings.get('enabledCurrencies'),
       db.settings.get(GEMINI_API_KEY_SETTING_KEY),
-      db.settings.get('syncApiUrl'),
+      db.settings.get(staging ? testSheetKey : 'syncApiUrl'),
       db.settings.get('syncToken')
     ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, apiUrlSetting, tokenSetting]) => {
       const nextEnabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
@@ -147,6 +149,15 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       setDefaultCurrency(getPreferredCurrency(currencySetting?.value, nextEnabledCurrencies));
       setGeminiApiKeyInput(savedGeminiApiKey);
       setHasGeminiApiKey(savedGeminiApiKey.length > 0);
+      if (channel) {
+        const config = readTestSheet(apiUrlSetting?.value);
+        if (config !== mockConfig) {
+          setTestSheetEnabled(true);
+          setSyncApiUrl(config.apiUrl);
+          setSyncToken(config.token);
+        }
+        return;
+      }
       if (apiUrlSetting?.value) setSyncApiUrl(apiUrlSetting.value);
       if (tokenSetting?.value) setSyncToken(tokenSetting.value);
     });
@@ -211,7 +222,22 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     onDataChange();
   };
 
-  const saveSyncConfig = async (): Promise<SyncOutcome> => {
+  const saveSyncConfig = async (enableTestSheet: boolean): Promise<SyncOutcome> => {
+    if (preview) throw new Error('PR 預覽僅使用 mock');
+    if (staging) {
+      if (enableTestSheet) {
+        const value = testSheetConfig(syncApiUrl.trim(), syncToken);
+        await db.settings.put({ key: testSheetKey, value });
+        setTestSheetEnabled(true);
+      } else {
+        await db.settings.delete(testSheetKey);
+        setTestSheetEnabled(false);
+        setSyncApiUrl('');
+        setSyncToken('');
+      }
+      onDataChange();
+      return onTriggerSync('同步設定後立即同步');
+    }
     await db.settings.bulkPut([
       { key: 'syncApiUrl', value: syncApiUrl.trim() },
       { key: 'syncToken', value: syncToken.trim() }
@@ -243,7 +269,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   });
 
   const resetLocalData = async (): Promise<void> => {
-    localStorage.clear();
+    clearLocalKeys();
     await db.delete();
   };
 
@@ -321,7 +347,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const renderOverview = () => (
     <>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {overviewItems.map((item) => {
+        {overviewItems.filter(item => !channel || item.section !== 'ai').map((item) => {
           const Icon = item.icon;
 
           return (
@@ -370,6 +396,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
           />
         );
       case 'ai':
+        if (channel) return null;
         return (
           <AiSection
             geminiApiKeyInput={geminiApiKeyInput}
@@ -382,6 +409,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'sync':
         return (
           <SyncSection
+            testSheetEnabled={testSheetEnabled}
             syncApiUrl={syncApiUrl}
             syncToken={syncToken}
             setSyncApiUrl={setSyncApiUrl}

@@ -177,7 +177,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">
             <p className={sectionLabelClassName}>Reset Local Data</p>
-            <p className="text-sm text-slate-300">清除 Local Storage 與 IndexedDB，並重新載入頁面。</p>
+            <p className="text-sm text-slate-300">清除此版本的本機資料，並重新載入頁面。</p>
           </div>
           <button
             ref={resetButton}
