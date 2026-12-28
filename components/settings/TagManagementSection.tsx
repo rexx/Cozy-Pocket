@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
+import ManagementSearch from './ManagementSearch';
+import { matchesListSearch } from '../../services/managementFilters';
 import { TagReplacementPreview, TagUsageSummary, normalizeTag, splitTags } from '../../services/tagService';
 import TransactionItem from '../TransactionItem';
 import SettingsSection, {
@@ -66,7 +68,7 @@ const submittingLabel: Record<TagReplacementPreview['operation'], string> = {
 };
 
 const TagChipList: React.FC<{ tags: string[] }> = ({ tags }) => (
-  <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
+  <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
     {tags.map((tag) => (
       <span
         key={tag}
@@ -90,6 +92,9 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   onNotify,
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
+  const [query, setQuery] = useState<string | null>(null);
+  const searchTerm = normalizeTag(query ?? '');
+  const filteredTags = searchTerm ? tagSummaries.filter(({ tag }) => matchesListSearch(tag, searchTerm)) : tagSummaries;
   const [selectedTag, setSelectedTag] = useState('');
   const [replacementInput, setReplacementInput] = useState('');
   const [preview, setPreview] = useState<TagReplacementPreview | null>(null);
@@ -273,6 +278,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
       // A rename leaves a single successor tag worth keeping selected; a split
       // or a removal has no single target left to point at.
       const isRename = result.operation === 'rename';
+      if (isRename && !matchesListSearch(result.replacementTags[0], searchTerm)) setQuery('');
       resetTagState(isRename ? result.replacementTags[0] : '');
       // Every completed operation shrinks the panel and puts the result message
       // at the top, so the view goes back there regardless of which one ran.
@@ -308,14 +314,28 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
       ) : (
         <>
           <div ref={tagListPanelRef} className={sectionPanelClassName}>
-            <p className={`${sectionLabelClassName} mb-3`}>Select Tag</p>
-            <div className="flex flex-wrap gap-2">
-              {tagSummaries.map(({ tag, count }) => (
+            <ManagementSearch
+              label="Tag"
+              query={query}
+              onChange={next => {
+                if ((next ?? '') !== (query ?? '')) handleSelectTag('');
+                setQuery(next);
+              }}
+              disabled={isBusy}
+            >
+              <p className={sectionLabelClassName}>Select Tag</p>
+            </ManagementSearch>
+            {filteredTags.length === 0 && (
+              <p role="status" className="mt-4 text-sm text-slate-400">找不到符合條件的 Tag。</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {filteredTags.map(({ tag, count }) => (
                 <button
                   key={tag}
+                  disabled={isBusy}
                   type="button"
                   onClick={() => handleSelectTag(tag)}
-                  className={`rounded-full border px-3 py-2 text-xs font-black transition-colors ${
+                  className={`min-w-0 max-w-full wrap-anywhere rounded-full border px-3 py-2 text-xs font-black transition-colors ${
                     selectedTag === tag
                       ? 'border-cyan-400/25 bg-cyan-500/12 text-cyan-100'
                       : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
@@ -330,7 +350,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
           {resultStatusMessage}
 
           {selectedTag ? (
-            <div className={`${sectionPanelClassName} space-y-4`}>
+            <div className={`${sectionPanelClassName} space-y-4 wrap-anywhere`}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>Current Tag</label>
@@ -441,7 +461,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
               {inlineFeedbackMessage}
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={sectionLabelClassName}>Related Transactions</p>
                   <span className="text-xs font-bold text-slate-400">
                     #{selectedTag} · {tagTransactions.length} 筆

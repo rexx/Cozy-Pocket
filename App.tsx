@@ -1059,6 +1059,7 @@ const App: React.FC = () => {
           errorBannerVisible={errorBannerVisible}
           onErrorBannerVisibleChange={setErrorBannerVisible}
           tagSummaries={tagUsageSummaries}
+          merchantTransactionsSource={transactions}
           merchantSummaries={merchantUsageSummaries}
           onPreviewTagReplacement={previewTagReplacement}
           onReplaceTag={replaceTag}

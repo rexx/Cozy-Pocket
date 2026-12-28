@@ -58,6 +58,7 @@ interface SettingsPageProps {
   errorBannerVisible: boolean;
   onErrorBannerVisibleChange: (visible: boolean) => void;
   tagSummaries: TagUsageSummary[];
+  merchantTransactionsSource: readonly Transaction[];
   merchantSummaries: MerchantUsageSummary[];
   onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview>;
   onReplaceTag: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview & { syncResult: SyncOutcome }>;
@@ -114,6 +115,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   errorBannerVisible,
   onErrorBannerVisibleChange,
   tagSummaries,
+  merchantTransactionsSource,
   merchantSummaries,
   onPreviewTagReplacement,
   onReplaceTag,
@@ -415,6 +417,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
               merchantScroll.current = scrollArea.current?.scrollTop ?? 0;
               onOpenMerchantDetail();
             }}
+            transactions={merchantTransactionsSource}
             merchantSummaries={merchantSummaries}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onPreviewMerchantRename={onPreviewMerchantRename}

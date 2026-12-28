@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Eye, LoaderCircle, PencilLine, Search, X } from 'lucide-react';
+import { CheckCircle2, Eye, LoaderCircle, PencilLine } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { MerchantRenamePreview, MerchantUsageSummary, normalizeMerchantName } from '../../services/merchantService';
+import ManagementSearch from './ManagementSearch';
+import { CATEGORIES } from '../../constants';
+import { getCategoryMerchants, matchesListSearch } from '../../services/managementFilters';
 import MerchantDetailPage from '../MerchantDetailPage';
 import TransactionItem from '../TransactionItem';
 import SettingsSection, {
@@ -29,6 +32,7 @@ const MERCHANT_PAGE_SIZE = 200;
 interface MerchantManagementSectionProps {
   showMerchantDetail: boolean;
   onOpenMerchantDetail: () => void;
+  transactions: readonly Transaction[];
   merchantSummaries: MerchantUsageSummary[];
   paymentMethodDisplayMode: PaymentMethodDisplayMode;
   onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview>;
@@ -43,6 +47,7 @@ interface MerchantManagementSectionProps {
 const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   showMerchantDetail,
   onOpenMerchantDetail,
+  transactions,
   merchantSummaries,
   paymentMethodDisplayMode,
   onPreviewMerchantRename,
@@ -63,39 +68,32 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   const [readError, setReadError] = useState(false);
   const [merchantTransactions, setMerchantTransactions] = useState<Transaction[]>([]);
   const [isMerchantTransactionsLoading, setIsMerchantTransactionsLoading] = useState(false);
-  const [merchantSearchQuery, setMerchantSearchQuery] = useState('');
+  const [merchantSearchQuery, setMerchantSearchQuery] = useState<string | null>(null);
+  const [categoryId, setCategoryId] = useState('');
+  const merchantList = React.useRef<HTMLDivElement>(null);
   const [visibleMerchantCount, setVisibleMerchantCount] = useState(MERCHANT_PAGE_SIZE);
   const openSyncProgressAction: SettingsStatusAction = { label: '查看同步狀態', onClick: onOpenSyncProgress };
   const normalizedMerchantInput = normalizeMerchantName(renamedMerchantInput);
-  const isPreviewDisabled = !normalizedMerchantInput || isMerchantPreviewLoading || isMerchantRenameSubmitting;
+  const isBusy = isMerchantPreviewLoading || isMerchantRenameSubmitting;
+  const isPreviewDisabled = !normalizedMerchantInput || isBusy;
   const affectedTransactionCount = merchantRenamePreview?.affectedCount ?? merchantTransactions.length;
 
-  const filteredMerchantSummaries = useMemo(() => {
-    const query = merchantSearchQuery.trim().toLocaleLowerCase();
-    if (!query) return merchantSummaries;
+  const categoryMerchants = useMemo(() => (
+    categoryId ? getCategoryMerchants(transactions, categoryId) : merchantSummaries
+  ), [categoryId, transactions, merchantSummaries]);
+  const filteredMerchantSummaries = useMemo(() => (
+    merchantSearchQuery ? categoryMerchants.filter(({ merchant }) => matchesListSearch(merchant, merchantSearchQuery)) : categoryMerchants
+  ), [categoryMerchants, merchantSearchQuery]);
 
-    return merchantSummaries.filter(({ merchant }) => (
-      merchant.toLocaleLowerCase().includes(query)
-    ));
-  }, [merchantSearchQuery, merchantSummaries]);
+  const visibleMerchantSummaries = useMemo(() => {
+    const page = filteredMerchantSummaries.slice(0, visibleMerchantCount);
+    // A rename can move the selected merchant past the first page.
+    const selectedIndex = filteredMerchantSummaries.findIndex(({ merchant }) => merchant === selectedMerchantToRename);
+    if (selectedIndex >= visibleMerchantCount) page.unshift(filteredMerchantSummaries[selectedIndex]);
+    return page;
+  }, [filteredMerchantSummaries, visibleMerchantCount, selectedMerchantToRename]);
 
-  const visibleMerchantSummaries = useMemo(() => (
-    filteredMerchantSummaries.slice(0, visibleMerchantCount)
-  ), [filteredMerchantSummaries, visibleMerchantCount]);
-
-  const selectedMerchantSummary = selectedMerchantToRename
-    ? filteredMerchantSummaries.find(({ merchant }) => merchant === selectedMerchantToRename)
-    : undefined;
-  const selectedMerchantInFilteredResults = Boolean(selectedMerchantSummary);
-  const selectedMerchantIsVisible = selectedMerchantToRename
-    ? visibleMerchantSummaries.some(({ merchant }) => merchant === selectedMerchantToRename)
-    : false;
   const hasMoreMerchants = visibleMerchantSummaries.length < filteredMerchantSummaries.length;
-
-  const handleMerchantSearchQueryChange = (value: string) => {
-    setMerchantSearchQuery(value);
-    setVisibleMerchantCount(MERCHANT_PAGE_SIZE);
-  };
 
   useEffect(() => {
     setVisibleMerchantCount(MERCHANT_PAGE_SIZE);
@@ -171,6 +169,16 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     resetMerchantRenameState(merchant);
   };
 
+  const changeFilters = (query: string | null, category: string) => {
+    if ((query ?? '') !== (merchantSearchQuery ?? '') || category !== categoryId) {
+      handleSelectMerchantToRename('');
+      merchantList.current?.scrollTo(0, 0);
+      setVisibleMerchantCount(MERCHANT_PAGE_SIZE);
+    }
+    setMerchantSearchQuery(query);
+    setCategoryId(category);
+  };
+
   const handleRenamedMerchantInputChange = (value: string) => {
     setRenamedMerchantInput(value);
     setMerchantRenamePreview(null);
@@ -208,6 +216,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
       );
       await onDataChange();
       resetMerchantRenameState(result.newMerchant);
+      if (!matchesListSearch(result.newMerchant, merchantSearchQuery)) setMerchantSearchQuery('');
       const actionMessage = result.willMerge
         ? `已將 ${result.oldMerchant} 合併到 ${result.newMerchant}`
         : `已將 ${result.oldMerchant} 更名為 ${result.newMerchant}`;
@@ -253,51 +262,38 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
       ) : (
         <>
           <div className={sectionPanelClassName}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <p className={sectionLabelClassName}>Select Merchant</p>
-                <p className="mt-1 text-xs font-bold text-slate-400">
-                  顯示 {visibleMerchantSummaries.length} / {filteredMerchantSummaries.length} 個商家，共 {merchantSummaries.length} 個
-                </p>
-              </div>
-              <div className="relative w-full sm:max-w-xs">
-                <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  value={merchantSearchQuery}
-                  onChange={(e) => handleMerchantSearchQueryChange(e.target.value)}
-                  placeholder="搜尋商家"
-                  className={`${sectionInputClassName} pl-10 pr-10`}
-                />
-                {merchantSearchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => handleMerchantSearchQueryChange('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 transition-colors hover:text-white"
-                    aria-label="清除商家搜尋"
-                    title="清除商家搜尋"
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
-            </div>
+            <ManagementSearch
+              label="商家"
+              query={merchantSearchQuery}
+              onChange={query => changeFilters(query, categoryId)}
+              disabled={isBusy}
+            >
+              <select
+                aria-label="商家大分類"
+                value={categoryId}
+                disabled={isBusy}
+                onChange={event => changeFilters(merchantSearchQuery, event.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0f1321] px-3 py-2.5 text-base font-bold text-white focus:border-cyan-400"
+              >
+                <option value="">全部分類</option>
+                {CATEGORIES.map(category => (
+                  <option key={category.id} value={category.id}>{category.name}</option>
+                ))}
+                <option value="uncategorized">未分類</option>
+              </select>
+            </ManagementSearch>
+            <p role="status" className="mt-3 text-xs font-bold text-slate-400">
+              顯示 {visibleMerchantSummaries.length} / {filteredMerchantSummaries.length} 個商家
+              {categoryId && ' · 筆數僅計所選分類'}
+            </p>
 
             {filteredMerchantSummaries.length > 0 ? (
               <>
-                <div className="mt-4 flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto overscroll-contain pr-1 no-scrollbar">
-                  {selectedMerchantSummary && !selectedMerchantIsVisible && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectMerchantToRename(selectedMerchantSummary.merchant)}
-                      className="min-w-0 max-w-full break-words rounded-2xl border border-amber-400/25 bg-amber-500/12 px-3 py-2 text-left text-xs font-black leading-snug text-amber-100 transition-colors"
-                    >
-                      {selectedMerchantSummary.merchant} · {selectedMerchantSummary.count} 筆 · 已選取
-                    </button>
-                  )}
+                <div ref={merchantList} className="mt-4 flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto overscroll-contain pr-1 no-scrollbar">
                   {visibleMerchantSummaries.map(({ merchant, count }) => (
                     <button
                       key={merchant}
+                      disabled={isBusy}
                       type="button"
                       onClick={() => handleSelectMerchantToRename(merchant)}
                       className={`min-w-0 max-w-full break-words rounded-2xl border px-3 py-2 text-left text-xs font-black leading-snug transition-colors ${
@@ -323,21 +319,18 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
               </>
             ) : (
               <div className="mt-4 rounded-2xl border border-white/10 bg-[#0f1321] px-4 py-6 text-center text-sm text-slate-400">
-                找不到符合「{merchantSearchQuery.trim()}」的商家。
+                找不到符合條件的商家。
               </div>
-            )}
-
-            {merchantSearchQuery.trim() && selectedMerchantToRename && !selectedMerchantInFilteredResults && (
-              <p className="mt-3 text-xs font-bold text-amber-200">
-                目前選取的商家不在搜尋結果中；清空搜尋可回到完整清單。
-              </p>
             )}
           </div>
 
           {resultStatusMessage}
 
           {selectedMerchantToRename ? (
-            <div className={`${sectionPanelClassName} space-y-4`}>
+            <div className={`${sectionPanelClassName} space-y-4 wrap-anywhere`}>
+              <p className="text-sm font-bold leading-relaxed text-amber-200">
+                詳情包含全部分類。更名或合併會更新此商家在所有分類的交易。
+              </p>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>Current Merchant</label>
@@ -355,7 +348,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       setMerchantRenamePreview(null);
                       onOpenMerchantDetail();
                     }}
-                    disabled={isMerchantRenameSubmitting || isMerchantPreviewLoading || isMerchantTransactionsLoading}
+                    disabled={isBusy || isMerchantTransactionsLoading}
                     className={`${sectionSecondaryButtonClassName} w-full`}
                   >
                     {readError ? '重新讀取商家交易' : '查看商家詳情'}
@@ -371,7 +364,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       onChange={(e) => handleRenamedMerchantInputChange(e.target.value)}
                       placeholder="輸入新的商家名稱"
                       className={`${sectionInputClassName} pl-10`}
-                      disabled={isMerchantPreviewLoading || isMerchantRenameSubmitting}
+                      disabled={isBusy}
                     />
                   </div>
                 </div>
@@ -392,7 +385,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
               {merchantRenamePreview && (
                 <SettingsFeedbackCard title="更名預覽" tone="warning">
                   <p>{merchantRenamePreview.oldMerchant} → {merchantRenamePreview.newMerchant}</p>
-                  <p>預計影響：{merchantRenamePreview.affectedCount} 筆交易</p>
+                  <p>全部分類共影響 {merchantRenamePreview.affectedCount} 筆交易</p>
                   {merchantRenamePreview.normalizedInput !== renamedMerchantInput.trim() && (
                     <p className="text-slate-300">輸入會整理為：{merchantRenamePreview.normalizedInput}</p>
                   )}
@@ -410,7 +403,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleRenameMerchant()}
-                    disabled={merchantRenamePreview.affectedCount === 0 || isMerchantPreviewLoading || isMerchantRenameSubmitting}
+                    disabled={merchantRenamePreview.affectedCount === 0 || isBusy}
                     className={sectionEmeraldButtonClassName}
                   >
                     {isMerchantRenameSubmitting ? (
@@ -424,7 +417,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
               )}
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={sectionLabelClassName}>{merchantRenamePreview ? 'Affected Transactions' : 'Related Transactions'}</p>
                   <span className="text-xs font-bold text-slate-400">
                     {selectedMerchantToRename} · {affectedTransactionCount} 筆
