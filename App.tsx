@@ -46,6 +46,7 @@ type AppView =
   | 'settings-sync'
   | 'settings-tags'
   | 'settings-merchant'
+  | 'settings-merchant-detail'
   | 'settings-import-export'
   | 'settings-danger'
   | 'sync'
@@ -72,6 +73,7 @@ const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> =
   'settings-sync': 'sync',
   'settings-tags': 'tags',
   'settings-merchant': 'merchant',
+  'settings-merchant-detail': 'merchant',
   'settings-import-export': 'import-export',
   'settings-danger': 'danger',
 };
@@ -1071,7 +1073,9 @@ const App: React.FC = () => {
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
-          onCloseSection={() => navigateBack('settings')}
+          showMerchantDetail={activeView === 'settings-merchant-detail'}
+          onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
+          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? 'settings-merchant' : 'settings')}
           onOpenSection={(section) => setActiveView(SETTINGS_SECTION_VIEW_MAP[section])}
           onDataChange={refreshData}
           onInsertExamples={insertExampleTransactions}
