@@ -50,6 +50,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
   const resetButton = React.useRef<HTMLButtonElement>(null);
 
   const handleResetLocalData = async () => {
+    const isActive = () => resetButton.current !== null;
     setCheckingReset(true);
     setStatus(idleStatus);
     try {
@@ -57,14 +58,15 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         onCountUnsyncedTransactions,
         (text) => confirmAction({
           title: '重置本機資料？',
+          isActive,
           text,
           confirmButtonText: '重置',
           cancelButtonText: '取消',
           tone: 'danger',
         }),
-        () => resetButton.current !== null,
+        isActive,
       );
-      if (!resetButton.current || result === 'cancelled') return;
+      if (!isActive() || result === 'cancelled') return;
       if (result === 'changed') {
         setStatus({ type: 'warning', message: '未同步交易筆數已變更，已停止重置。請重新確認。' });
         return;
