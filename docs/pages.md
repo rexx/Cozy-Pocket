@@ -14,7 +14,7 @@
 
 - main push 更新 /Cozy-Pocket/staging/。手動 staging 留空 value。若 main 已前進，過時建置停止。
 - PR 自動跑只讀 guardrails。審查來源後選 preview，填開啟中的同 repo PR 編號 N，網址為 /Cozy-Pocket/preview/pr-N/。舊 PR（例如 #11、#16）先由維護者將新 main 正常合入 feature branch，再預覽。缺少建置模式會停止，不改寫原始碼。
-- 關閉 PR 會清除該目錄。失敗時選 remove 填已關閉編號。這不會刪除裝置已安裝的離線副本。發布前會重查來源，若檢查後狀態才改變，以排隊的清理或新 preview 更新。
+- 同 repo PR 關閉後，無權限的 Preview closed 工作流程以執行名稱傳遞編號。main 上的 Pages 工作流程重新查詢 PR，確認已關閉且有預覽目錄後才清理。失敗時選 remove 填已關閉編號。這不會刪除裝置已安裝的離線副本。發布前會重查來源，若檢查後狀態才改變，以排隊的清理或新 preview 更新。
 - 負責人驗收 staging 後選 production，填目前 staging 對應的完整 main SHA（pages-state 的 staged-sha）。限 main 第一父系。發布以正式設定重建。已成功發布後若要回退，請在 main revert 後重新驗收發布。
 
 ## 部署中斷
