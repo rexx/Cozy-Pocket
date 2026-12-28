@@ -70,3 +70,17 @@ export function setCurrencyEnabled(currency: string, enabled: boolean) {
     return { blocked: false, enabledCurrencies: next, defaultCurrency };
   });
 }
+
+// A different tab may have disabled an option still visible in this tab.
+export function selectDefaultCurrency(currency: string) {
+  return db.transaction('rw', db.settings, async () => {
+    const [list, preferred] = await db.settings.bulkGet([keys.enabledCurrencies, keys.defaultCurrency]);
+    const enabledCurrencies = getEnabledCurrencies(list?.value);
+    if (!enabledCurrencies.includes(currency)) {
+      const defaultCurrency = getPreferredCurrency(preferred?.value, enabledCurrencies);
+      return { blocked: true, enabledCurrencies, defaultCurrency };
+    }
+    await db.settings.bulkPut([{ key: keys.defaultCurrency, value: currency }]);
+    return { blocked: false, enabledCurrencies, defaultCurrency: currency };
+  });
+}

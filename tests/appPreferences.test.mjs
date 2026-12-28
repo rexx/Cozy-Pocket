@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { db } from '../db';
-import { initialPreferences, readPreferences, setCurrencyEnabled, writePreferences } from '../services/appPreferences';
+import { initialPreferences, readPreferences, selectDefaultCurrency, setCurrencyEnabled, writePreferences } from '../services/appPreferences';
 
 vi.mock('../db', () => ({
   db: {
@@ -53,5 +53,16 @@ test('removing the default updates both keys and the last currency cannot be rem
   db.settings.bulkPut.mockClear();
   db.settings.bulkGet.mockResolvedValueOnce([{ value: ['TWD'] }, { value: 'TWD' }]);
   expect((await setCurrencyEnabled('TWD', false)).blocked).toBe(true);
+  expect(db.settings.bulkPut).not.toHaveBeenCalled();
+});
+
+test('a stale JPY option refreshes the list and preserves USD without writing', async () => {
+  db.settings.bulkPut.mockClear();
+  db.transaction.mockClear();
+  db.settings.bulkGet.mockResolvedValueOnce([{ value: ['TWD', 'USD'] }, { value: 'USD' }]);
+  expect(await selectDefaultCurrency('JPY')).toEqual({
+    blocked: true, enabledCurrencies: ['TWD', 'USD'], defaultCurrency: 'USD',
+  });
+  expect(db.transaction).toHaveBeenCalledWith('rw', db.settings, expect.any(Function));
   expect(db.settings.bulkPut).not.toHaveBeenCalled();
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { CreditCard, Eye, EyeOff, Type, type LucideIcon } from 'lucide-react';
 import { getCurrencyDisplay, SUPPORTED_CURRENCIES } from '../../constants';
 import { type PaymentMethodDisplayMode } from '../../types';
-import { setCurrencyEnabled, writePreferences, type AppPreferences } from '../../services/appPreferences';
+import { selectDefaultCurrency, setCurrencyEnabled, writePreferences, type AppPreferences } from '../../services/appPreferences';
 import SettingsSection, {
   sectionLabelClassName,
   sectionPanelClassName,
@@ -50,11 +50,11 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
   };
   const getCurrencyOptionLabel = (currency: string) => `${currency} (${getCurrencyDisplay(currency)})`;
 
-  const handleEnabledCurrencyToggle = async (currency: string, enabled: boolean) => {
+  const saveCurrency = async (update: ReturnType<typeof setCurrencyEnabled>, blockedMessage: string) => {
     try {
-      const { blocked, ...currencies } = await setCurrencyEnabled(currency, enabled);
+      const { blocked, ...currencies } = await update;
       onPreferencesChange(currencies);
-      if (blocked) onNotify('至少要保留一個可用幣別');
+      if (blocked) onNotify(blockedMessage);
     } catch {
       onSaveError();
       onNotify('偏好設定儲存失敗，請重試');
@@ -165,7 +165,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
             </div>
             <select
               value={defaultCurrency}
-              onChange={e => void save({ defaultCurrency: e.target.value })}
+              onChange={e => void saveCurrency(selectDefaultCurrency(e.target.value), "此幣別已停用，已更新可用幣別清單")}
               className={`${sectionSelectClassName} w-full sm:min-w-[11rem] sm:w-auto`}
             >
               {enabledCurrencies.map((currency) => (
@@ -191,7 +191,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={event => void handleEnabledCurrencyToggle(currency, event.target.checked)}
+                    onChange={event => void saveCurrency(setCurrencyEnabled(currency, event.target.checked), "至少要保留一個可用幣別")}
                     className="h-4 w-4 accent-cyan-400"
                   />
                   <span>{getCurrencyOptionLabel(currency)}</span>
