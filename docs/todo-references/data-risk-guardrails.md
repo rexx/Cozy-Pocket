@@ -10,7 +10,8 @@
 
 - ✅ **Step 1（AGENTS.md 紅區清單）** — commit `ff57658`。
 - ✅ **Step 2（同步 payload 型別上鎖）** — commit `ff57658`。實作與原計劃唯一差異：`SyncPayloadItem` 用 `type` alias 而非 `interface`——interface 不能賦值給 `prepareMockPullFixture` 回傳的 `Record<string, unknown>`（TypeScript issue #15300），封閉物件型別的 `type` alias 則可，且明確回傳型別註記照樣對 `toPayloadItem` 物件字面量做 excess-property 檢查。已驗證：暫加 `syncStatus` 欄位時 tsc 報 `TS2353`。
-- ⬜ **Steps 3–5** 待辦（GAS 欄位索引派生、重置確認顯示未同步筆數、CSV 匯入驗證對齊）。
+- 🟡 **Step 4** 開發工具重置警告待驗收。
+- ⬜ **Steps 3、5** 待辦（GAS 欄位索引派生、CSV 匯入驗證對齊）。
 - 🟡 **Step 6** 已加入 Vitest 與 CI，待驗收。
 
 ## 風險分區結論（本計劃的依據）
@@ -66,6 +67,7 @@
 
 ### Step 4 — 程式層：重置確認強化
 
+- 按下重置及確認後各讀一次筆數。讀取失敗、筆數改變、取消或離開頁面都停止重置。計數是快照，不鎖定交易，無法偵測同筆數的變動或最後讀取後的寫入。
 - `resetLocalData` 的確認框（`DangerZoneSection.tsx` `handleResetLocalData`）在文案中顯示未同步筆數：查 `transactions` 表中 `syncStatus !== 'synced'` 的數量 N，N > 0 時顯示「其中 N 筆尚未同步，清除後永久遺失」。
 - 同時提示 sync 設定（GAS URL / token）也會被清除，救回資料前需重新設定同步。
 - 不改 `resetLocalData` 本體行為，只強化防線資訊量。自動先匯出 CSV 的方案先不做（多一步網路無關的檔案下載在 iPhone PWA 上體驗待驗證），列為候選後續。
