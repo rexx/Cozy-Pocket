@@ -1,8 +1,8 @@
 import React from 'react';
 import { CreditCard, Eye, EyeOff, Type, type LucideIcon } from 'lucide-react';
-import { getCurrencyDisplay, getPreferredCurrency, SUPPORTED_CURRENCIES } from '../../constants';
+import { getCurrencyDisplay, SUPPORTED_CURRENCIES } from '../../constants';
 import { type PaymentMethodDisplayMode } from '../../types';
-import { writePreferences, type AppPreferences } from '../../services/appPreferences';
+import { setCurrencyEnabled, writePreferences, type AppPreferences } from '../../services/appPreferences';
 import SettingsSection, {
   sectionLabelClassName,
   sectionPanelClassName,
@@ -50,16 +50,15 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
   };
   const getCurrencyOptionLabel = (currency: string) => `${currency} (${getCurrencyDisplay(currency)})`;
 
-  const handleEnabledCurrencyToggle = (currency: string) => {
-    const isEnabled = enabledCurrencies.includes(currency);
-    if (isEnabled && enabledCurrencies.length === 1) {
-      onNotify('至少要保留一個可用幣別');
-      return;
+  const handleEnabledCurrencyToggle = async (currency: string, enabled: boolean) => {
+    try {
+      const { blocked, ...currencies } = await setCurrencyEnabled(currency, enabled);
+      onPreferencesChange(currencies);
+      if (blocked) onNotify('至少要保留一個可用幣別');
+    } catch {
+      onSaveError();
+      onNotify('偏好設定儲存失敗，請重試');
     }
-    const next = isEnabled
-      ? enabledCurrencies.filter(item => item !== currency)
-      : SUPPORTED_CURRENCIES.filter(item => item === currency || enabledCurrencies.includes(item));
-    void save({ enabledCurrencies: next, defaultCurrency: getPreferredCurrency(defaultCurrency, next) });
   };
 
   return (
@@ -192,7 +191,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => handleEnabledCurrencyToggle(currency)}
+                    onChange={event => void handleEnabledCurrencyToggle(currency, event.target.checked)}
                     className="h-4 w-4 accent-cyan-400"
                   />
                   <span>{getCurrencyOptionLabel(currency)}</span>

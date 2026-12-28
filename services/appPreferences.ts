@@ -49,3 +49,24 @@ export async function writePreferences(changes: Partial<AppPreferences>) {
     await db.settings.bulkPut(names.map(name => ({ key: keys[name], value: changes[name] })));
   });
 }
+
+// Apply the checkbox intent to the latest values, even if another tab changed them.
+export function setCurrencyEnabled(currency: string, enabled: boolean) {
+  return db.transaction('rw', db.settings, async () => {
+    const [list, preferred] = await db.settings.bulkGet([keys.enabledCurrencies, keys.defaultCurrency]);
+    const current = getEnabledCurrencies(list?.value);
+    const previous = getPreferredCurrency(preferred?.value, current);
+    const next = SUPPORTED_CURRENCIES.filter(item =>
+      item === currency ? enabled : current.includes(item)
+    );
+    if (!next.length || current.includes(currency) === enabled) {
+      return { blocked: !next.length, enabledCurrencies: current, defaultCurrency: previous };
+    }
+    const defaultCurrency = getPreferredCurrency(previous, next);
+    await db.settings.bulkPut([
+      { key: keys.enabledCurrencies, value: next },
+      ...(defaultCurrency === previous ? [] : [{ key: keys.defaultCurrency, value: defaultCurrency }]),
+    ]);
+    return { blocked: false, enabledCurrencies: next, defaultCurrency };
+  });
+}
