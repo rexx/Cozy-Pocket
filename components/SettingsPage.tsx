@@ -78,7 +78,7 @@ const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
   tags: 'rgba(34,211,238,0.1)',
   merchant: 'rgba(245,158,11,0.12)',
   'import-export': 'rgba(245,158,11,0.12)',
-  danger: 'rgba(239,68,68,0.12)',
+  danger: 'color-mix(in oklab, var(--color-slate-500) 12%, transparent)',
 };
 
 interface SettingsOverviewItem {
@@ -272,9 +272,13 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const scrollArea = React.useRef<HTMLDivElement>(null);
+  const overviewScroll = React.useRef(0);
   const merchantScroll = React.useRef(0);
   React.useLayoutEffect(() => {
-    if (section !== 'merchant') return;
+    if (section !== 'merchant') {
+      scrollArea.current?.scrollTo(0, section ? 0 : overviewScroll.current);
+      return;
+    }
     scrollArea.current?.scrollTo(0, showMerchantDetail ? 0 : merchantScroll.current);
     if (!showMerchantDetail) merchantScroll.current = 0;
   }, [section, showMerchantDetail]);
@@ -352,7 +356,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             <button
               key={item.section}
               type="button"
-              onClick={() => onOpenSection(item.section)}
+              onClick={() => {
+                overviewScroll.current = scrollArea.current?.scrollTop ?? 0;
+                onOpenSection(item.section);
+              }}
               className="group flex min-h-[9.5rem] items-stretch gap-4 rounded-[28px] border border-white/8 bg-white/[0.045] p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-colors hover:bg-white/[0.065] active:scale-[0.99] sm:p-6"
             >
               <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${item.accentClassName}`}>
