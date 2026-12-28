@@ -1,3 +1,4 @@
+import { channel, clearLocalKeys } from '../channel';
 
 import React from 'react';
 import {
@@ -20,7 +21,8 @@ import { useSettingsData } from './settings/useSettingsData';
 import PageHeader from './PageHeader';
 import { TagReplacementPreview, TagUsageSummary } from '../services/tagService';
 import { MerchantRenamePreview, MerchantUsageSummary } from '../services/merchantService';
-import { buildTransactionsCSV, downloadCSV, parseTransactionsFromCSV, type ImportPreview } from '../services/csvService';
+import { previewImport, commitCsvImport } from '../services/csvImportService';
+import { buildTransactionsCSV, downloadCSV, type ImportPreview } from '../services/csvService';
 import PreferencesSection from './settings/PreferencesSection';
 import AiSection from './settings/AiSection';
 import SyncSection from './settings/SyncSection';
@@ -33,6 +35,8 @@ import { SETTINGS_SECTION_COPY } from './settings/settingsSectionCopy';
 export type SettingsSectionPage = keyof typeof SETTINGS_SECTION_COPY;
 
 interface SettingsPageProps {
+  showMerchantDetail: boolean;
+  onOpenMerchantDetail: () => void;
   section?: SettingsSectionPage | null;
   onClose: () => void;
   onCloseSection: () => void;
@@ -70,7 +74,7 @@ const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
   tags: 'rgba(34,211,238,0.1)',
   merchant: 'rgba(245,158,11,0.12)',
   'import-export': 'rgba(245,158,11,0.12)',
-  danger: 'rgba(239,68,68,0.12)',
+  danger: 'color-mix(in oklab, var(--color-slate-500) 12%, transparent)',
 };
 
 interface SettingsOverviewItem {
@@ -83,6 +87,8 @@ interface SettingsOverviewItem {
 }
 
 const SettingsPage: React.FC<SettingsPageProps> = ({
+  showMerchantDetail,
+  onOpenMerchantDetail,
   section = null,
   onClose,
   onCloseSection,
@@ -113,7 +119,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const { defaultCurrency, enabledCurrencies, paymentMethodDisplayMode } = preferences;
   const {
     geminiApiKeyInput, setGeminiApiKeyInput, hasGeminiApiKey,
-    syncApiUrl, setSyncApiUrl, syncToken, setSyncToken, saveGeminiApiKey, saveSyncConfig,
+    syncApiUrl, setSyncApiUrl, syncToken, setSyncToken, testSheetEnabled, saveGeminiApiKey, saveSyncConfig,
   } = useSettingsData(onDataChange, onNotify);
 
   const exportToCSV = async (): Promise<void> => {
@@ -122,35 +128,38 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     downloadCSV(buildTransactionsCSV(transactions), fileName);
   };
 
-  const parseImportFile = async (file: File): Promise<ImportPreview> => {
-    const text = await file.text();
-    const { uniqueIds, ...parsed } = parseTransactionsFromCSV(text);
-    const existing = await db.transactions.bulkGet(uniqueIds);
-    return { ...parsed, duplicateWithExistingCount: existing.filter(Boolean).length };
-  };
+  const parseImportFile = async (file: File) => previewImport(await file.text());
 
-  const commitImport = async (
-    transactions: Transaction[],
-    mode: 'overwrite' | 'append'
-  ): Promise<ImportCommitResult> => {
-    let overwrittenCount = 0;
-    if (mode === 'append') {
-      const incomingIds = Array.from(new Set(transactions.map((tx) => tx.id)));
-      const existing = await db.transactions.bulkGet(incomingIds);
-      overwrittenCount = existing.filter(Boolean).length;
-    }
-
-    if (mode === 'overwrite') await db.transactions.clear();
-    await db.transactions.bulkPut(transactions);
+  const commitImport = (
+    preview: ImportPreview,
+    mode: 'overwrite' | 'append',
+    signal: AbortSignal,
+  ): Promise<ImportCommitResult> => commitCsvImport(preview, mode, signal, async () => {
     onDataChange();
-    const syncResult = await onTriggerSync('匯入後立即同步');
-    return { ...syncResult, overwrittenCount };
-  };
+    try {
+      return await onTriggerSync('匯入後立即同步');
+    } catch {
+      // The local transaction has already committed. Do not invite a retry.
+      return { total: 0, failed: 0, skippedOffline: false, syncError: true };
+    }
+  });
 
   const resetLocalData = async (): Promise<void> => {
-    localStorage.clear();
+    clearLocalKeys();
     await db.delete();
   };
+
+  const scrollArea = React.useRef<HTMLDivElement>(null);
+  const overviewScroll = React.useRef(0);
+  const merchantScroll = React.useRef(0);
+  React.useLayoutEffect(() => {
+    if (section !== 'merchant') {
+      scrollArea.current?.scrollTo(0, section ? 0 : overviewScroll.current);
+      return;
+    }
+    scrollArea.current?.scrollTo(0, showMerchantDetail ? 0 : merchantScroll.current);
+    if (!showMerchantDetail) merchantScroll.current = 0;
+  }, [section, showMerchantDetail]);
 
   const pageTitle = section ? SETTINGS_SECTION_COPY[section].title : '資料與設定';
   const pageBackgroundStyle: React.CSSProperties = {
@@ -218,14 +227,17 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const renderOverview = () => (
     <>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {overviewItems.map((item) => {
+        {overviewItems.filter(item => !channel || item.section !== 'ai').map((item) => {
           const Icon = item.icon;
 
           return (
             <button
               key={item.section}
               type="button"
-              onClick={() => onOpenSection(item.section)}
+              onClick={() => {
+                overviewScroll.current = scrollArea.current?.scrollTop ?? 0;
+                onOpenSection(item.section);
+              }}
               className="group flex min-h-[9.5rem] items-stretch gap-4 rounded-[28px] border border-white/8 bg-white/[0.045] p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-colors hover:bg-white/[0.065] active:scale-[0.99] sm:p-6"
             >
               <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${item.accentClassName}`}>
@@ -260,6 +272,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
           />
         );
       case 'ai':
+        if (channel) return null;
         return (
           <AiSection
             geminiApiKeyInput={geminiApiKeyInput}
@@ -273,6 +286,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'sync':
         return (
           <SyncSection
+            testSheetEnabled={testSheetEnabled}
             syncApiUrl={syncApiUrl}
             syncToken={syncToken}
             setSyncApiUrl={setSyncApiUrl}
@@ -304,6 +318,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'merchant':
         return (
           <MerchantManagementSection
+            showMerchantDetail={showMerchantDetail}
+            onOpenMerchantDetail={() => {
+              merchantScroll.current = scrollArea.current?.scrollTop ?? 0;
+              onOpenMerchantDetail();
+            }}
             merchantSummaries={merchantSummaries}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onPreviewMerchantRename={onPreviewMerchantRename}
@@ -328,6 +347,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'danger':
         return (
           <DangerZoneSection
+            onCountUnsyncedTransactions={() => db.transactions.filter(tx => tx.syncStatus !== 'synced').count()}
             onResetLocalData={resetLocalData}
             onInsertExamples={onInsertExamples}
             onPreviewDeleteExamples={onPreviewDeleteExamples}
@@ -345,18 +365,19 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="flex h-full w-full flex-col bg-[#1a1c2c] select-none overflow-hidden text-slate-200">
       <div className="flex-none">
         <PageHeader
-          title={pageTitle}
+          title={showMerchantDetail ? '商家詳情' : pageTitle}
           leftAction={<ArrowLeft size={26} />}
           onLeftAction={section ? onCloseSection : onClose}
         />
       </div>
 
       <div
+        ref={scrollArea}
         className="flex-1 overflow-y-auto px-4 pt-6 sm:px-6 sm:pt-8 no-scrollbar"
         style={pageBackgroundStyle}
       >
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
-          {section && (
+          {section && !showMerchantDetail && (
             <p className="mx-auto max-w-3xl text-center text-sm font-semibold leading-relaxed text-slate-400">
               {SETTINGS_SECTION_COPY[section].description}
             </p>

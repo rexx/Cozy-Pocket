@@ -10,7 +10,7 @@ registerSW({
   immediate: true,
 });
 
-initAnalytics();
+if (!__CHANNEL__) initAnalytics();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

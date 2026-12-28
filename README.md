@@ -110,9 +110,10 @@ this.version(2).stores({
 ## 6. 核心邏輯說明
 
 ### 6.1 CSV 處理
+*   匯入預覽會列出格式不符的起始行號與原因。有任一拒收列即停用覆寫，仍可附加有效列，同 ID 仍須確認。全數拒收時不可匯入。覆寫清除與寫入共用一筆 IndexedDB 交易。
 *   CSV 處理集中在 `services/csvService.ts`。純字串層為 `CSV_HEADERS`（匯入與匯出共用的欄位順序）、`splitCSVIntoRows` 與 `parseCSVLine`，自定義的切列與切欄邏輯能正確處理包含換行符號（Newline）或逗號（Comma）且被引號包裹的 CSV 欄位，確保備份完整性。
 *   同一個 service 另外持有 `parseTransactionsFromCSV`（row → `Transaction` 映射、欄位轉型與 fallback、無效列過濾、檔案內重複 ID 計數）、`buildTransactionsCSV`（匯出字串組裝與每格引號跳脫）與 `downloadCSV`（UTF-8 BOM、`text/csv;charset=utf-8;` 的 Blob 下載），`ImportPreview` 型別也定義在此。
-*   `csvService` 不碰 IndexedDB；比對匯入 ID 與既有資料（`bulkGet`）以及匯入寫入仍由 `SettingsPage` container 處理。
+*   `csvService` 不碰 IndexedDB；`csvImportService` 在預覽時保存本機交易快照，拒收首尾有空白的 ID。寫入交易內比對附加涉及的 ID 或覆寫涉及的整份快照，版本、更新時間或內容異動即停止並要求重新預覽。離頁或換檔取消未提交操作。
 
 ### 6.2 AI 解析
 *   整合 Gemini API，支援將自然語言輸入（如「午餐 120 現金」）結構化為帳務紀錄。
@@ -170,7 +171,8 @@ this.version(2).stores({
 *   `統計`：分為「總覽」與「趨勢」兩個分頁。總覽提供月份／年份切換，tag、支付方式與類別篩選，收入／支出明細展開，依類別彙整以及依商家彙整的金額與筆數分析；趨勢以近 12 個月滾動視窗的堆疊長條圖呈現每月收支組成，並共用同一組篩選條件（見 §6.14）。
 *   `資料與設定`：提供設定入口清單；偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與開發工具會進入各自設定子頁。
 *   偏好變更即時儲存，失敗時重新讀取。AI 金鑰和同步設定的草稿會保留到離開「資料與設定」，按儲存才會寫入。若讀取失敗，請離開設定頁再進入，以避免空白欄位覆寫既有設定。
-*   「資料與設定」→「開發工具」顯示 App 版本（package.json）、Git 提交短碼與建置時間（裝置本地時間）。三者都在建置時寫入，設定頁底部不再顯示。
+*   從設定總覽進入子頁時從頂端開始，返回總覽時恢復先前的捲動位置。
+*   「資料與設定」→「開發工具」顯示建置環境（Prod、Staging 或 PR #編號）、App 版本（package.json）、Git 提交短碼與建置時間（裝置本地時間）。環境由建置時的 PAGES_CHANNEL 決定，設定頁底部不再顯示。
 *   `商家管理`（設定子頁）：提供可搜尋與逐批載入的商家清單、受影響交易預覽與商家更名操作。
 *   `同步狀態`：顯示待同步／同步中／已同步／失敗統計、交易清單、預設隱藏已同步項目的篩選、詳細錯誤、手動同步入口，以及可直接點入編輯的交易項目。
 *   `新增／編輯交易`：唯一保留的 overlay，會覆蓋在目前主頁面上，關閉後返回原頁；編輯模式底部會顯示單筆同步狀態與可用的單筆上傳操作。modal 開啟時不會自動 focus 金額輸入框，避免在 iPhone PWA 上一開啟就彈出虛擬鍵盤；使用者點擊欄位後再彈出。（切到 AI tab 時仍會自動 focus AI 輸入框，見 §6.2。）
@@ -192,6 +194,7 @@ this.version(2).stores({
 │  └─ 同步紀錄
 ├─ Tag 管理（設定子頁）
 ├─ 商家管理（設定子頁）
+│  └─ 商家詳情
 ├─ 匯入匯出（設定子頁）
 └─ 開發工具（設定子頁）
 
@@ -218,6 +221,7 @@ this.version(2).stores({
 *   `同步設定`：`components/settings/SyncSection.tsx`（年度雲端同步 dialog 為 `components/settings/PullYearDialog.tsx`）
 *   `Tag 管理`：`components/settings/TagManagementSection.tsx`
 *   `商家管理`：`components/settings/MerchantManagementSection.tsx`
+*   `商家詳情`：`components/MerchantDetailPage.tsx`
 *   `匯入匯出`：`components/settings/ImportExportSection.tsx`
 *   `開發工具`：`components/settings/DangerZoneSection.tsx`
 
@@ -325,6 +329,7 @@ this.version(2).stores({
 *   tag 名稱目前仍區分大小寫，例如 `food` 與 `Food` 會視為不同 tag，也不會互相去重。
 
 ### 6.11 商家管理
+*   選取商家後按「查看商家詳情」，可查看全部交易的分幣別收支、最近六個有交易的月份、類別與付款方式筆數。收支沿用統計頁規則，按交易類型累加金額絕對值。最近十筆可點入修改。返回商家管理時保留搜尋與選取，若最後一筆已移出則提示重選。
 *   商家名稱目前仍保存在每筆交易的 `merchant` 欄位中，商家更名會以批次更新交易的方式完成。
 *   「商家管理」已整併為「資料與設定」內的設定子頁，從設定首頁的商家入口卡片進入，返回時回到設定首頁。
 *   商家清單支援即時搜尋，並預設每次顯示 200 個商家，可用「載入更多」展開後續項目；商家清單與相關交易列表高度最多佔視窗高度一半，超過時在各自列表內捲動。
@@ -345,7 +350,7 @@ this.version(2).stores({
 *   `PreferencesSection` 會分成「Payment Method Display」、「Home Navigation Buttons」、「Error Banner (Debug)」與「Currency Options」四張功能子卡牌；支付方式支援文字／圖示切換，首頁左右導覽按鈕支援顯示／隱藏切換（預設顯示），錯誤訊息紅色區塊支援顯示／隱藏切換（預設隱藏），幣別清單預設直接展開。
 *   `AiSection` 會顯示 Gemini API key 設定狀態；清空欄位後儲存即可移除本機 API key。
 *   `ImportExportSection` 與 `DangerZoneSection` 的子卡牌標題區不放圖示，圖示只放在實際操作按鈕上；其他設定子頁主要操作按鈕也維持 icon + label 呈現。
-*   設定 container 仍集中管理 Dexie 讀寫、CSV 匯入匯出流程與同步觸發，並以 callback 提供給各設定子頁；不再保留共用的 status state 或底部統一的訊息渲染。CSV 的解析、映射、匯出字串組裝與下載都在 `services/csvService.ts`，container 只負責讀寫 Dexie 與合成匯入預覽（見 6.1）。
+*   設定 container 仍集中管理 Dexie 讀寫、CSV 匯入匯出流程與同步觸發，並以 callback 提供給各設定子頁；不再保留共用的 status state 或底部統一的訊息渲染。CSV 的解析、映射、匯出字串組裝與下載都在 `services/csvService.ts`，container 委由 `csvImportService` 建立匯入預覽及寫入，提交後觸發同步（見 6.1）。
 *   各區段元件不直接操作資料庫或同步服務（透過 container callback 觸發），但各自視情況以 `useState` 自管 inline status 訊息：全部成功時只顯示底部輕量 toast（不重複顯示頁內卡片，`PreferencesSection` 因此完全不再持有 inline status state）；離線待同步、部分同步失敗或需要後續行動（例如查看同步狀態）時才顯示頁內 status 卡片；前置條件未滿足的驗證訊息顯示 warning 卡片，例外與同步失敗顯示 error 卡片。切換子頁時前一頁訊息隨子頁卸載而消失。「本機寫入後補送同步」這類流程的措辭與 toast／status 去向由 `services/notificationMessageService.ts` 決定，區段只負責把結果送上畫面（見 6.15）。
 *   設定子頁的 inline 回饋共用 `components/settings/SettingsFeedbackCard.tsx`（`SettingsFeedbackCard` 卡片 + 包裝 `SettingsStatus` 的 `SettingsStatusCard`），success／error／warning／info 對應綠／紅／黃／青樣式，`idle` 不渲染；`SettingsStatusCard` 會依 type 加上對應圖示（成功打勾、錯誤驚嘆、警告三角、資訊 i）。`TagManagementSection`、`MerchantManagementSection` 的預覽卡與狀態卡，以及 `ImportExportSection` 的匯入預覽與還原預覽卡都使用此共用元件；預覽卡內的統計數字沿用卡片自身色階，不另外使用成功綠。
 *   `SyncSection` 只持有年度雲端同步 dialog 的開關與入口按鈕，dialog 本身是 `components/settings/PullYearDialog.tsx`，自管選取年份、送出中狀態與自己的 inline status；dialog 送出中不可關閉，關閉與導頁都透過 props callback 回到 `SyncSection` 與 `App.tsx`。`TagManagementSection` 與 `MerchantManagementSection` 另外自管各自的更名流程 state。
@@ -363,7 +368,7 @@ this.version(2).stores({
 **偏好的儲存位置**
 
 *   所有設定與偏好都存在 Dexie `settings` 表：`defaultCurrency`、`enabledCurrencies`、`paymentMethodDisplayMode`、`homeNavArrowsVisible`、`errorBannerVisible`、`homeCalendarViewMode`、`statsExcludedSubCategoryKeys`、`geminiApiKey`、`syncApiUrl`、`syncToken`。
-*   正常使用路徑不會往 `localStorage` 寫入任何設定。唯一還在使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`），以及危險操作的 `localStorage.clear()`。
+*   正常使用路徑不會往 `localStorage` 寫入任何設定。唯一還在使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`）。重置只移除此版本的 mock 與舊偏好 keys。
 *   `homeCalendarViewMode` 與 `statsExcludedSubCategoryKeys` 原本存在 `localStorage`。`preferences.ts` 的 `migrateLegacyLocalStoragePreferences()` 會在開機讀設定前執行一次性遷移：`settings` 已有該 key 就跳過（既有值永遠優先），寫入成功後才刪除 `localStorage` 原值，中途失敗時原值仍在、下次開機重試。
 *   兩者的寫入都由 change handler 負責而非 `useEffect`：effect 會在 mount 時一併觸發，與開機讀取形成 race，把預設值寫回去蓋掉已存的偏好。
 
@@ -429,7 +434,7 @@ this.version(2).stores({
 npm run dev -- --host 0.0.0.0 --port 5173
 ```
 
-GitHub Pages 部署目標：
+GitHub Pages 正式部署目標（[staging、PR preview 與發布操作](docs/pages.md)）：
 
 ```text
 https://rexx.github.io/Cozy-Pocket/
@@ -472,9 +477,11 @@ App 內建重置按鈕：
 2. 進入「開發工具」設定子頁，找到「危險操作」區塊
 3. 點擊「清除本機資料並重置」
 
-此操作會執行：
-* `localStorage.clear()`
-* 刪除 `CozyPocketDB`（IndexedDB）
+確認框會提醒同步網址與權杖也會清除。若有未同步交易，會顯示筆數。確認後會再查一次，若讀取失敗或筆數改變就停止重置。筆數只反映查詢當下的本機同步狀態，無法保證雲端備份完整，也無法偵測筆數不變的編輯。
+
+確認並通過檢查後會執行：
+* 移除此版本的 mock cloud 與兩個舊偏好 keys
+* 刪除此版本的 IndexedDB（正式版為 `CozyPocketDB`）
 * 自動重新載入頁面
 
 ---

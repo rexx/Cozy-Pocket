@@ -2,6 +2,7 @@ import type { SweetAlertIcon } from 'sweetalert2';
 
 interface ConfirmActionOptions {
   title: string;
+  isActive?: () => boolean;
   text?: string;
   html?: string;
   confirmButtonText?: string;
@@ -41,13 +42,14 @@ export const confirmAction = async ({
   cancelButtonText = '取消',
   icon = 'warning',
   tone = 'default',
+  isActive,
 }: ConfirmActionOptions): Promise<boolean> => {
   const dialog = await import('sweetalert2').catch((error: unknown) => {
     console.error('Failed to load confirmation dialog', error);
     window.dispatchEvent(new Event('cozy:dialog-load-failed'));
     return null;
   });
-  if (!dialog) return false;
+  if (!dialog || (isActive && !isActive())) return false;
 
   const Swal = dialog.default;
   const result = await Swal.fire({

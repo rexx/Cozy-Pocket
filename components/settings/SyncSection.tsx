@@ -1,3 +1,4 @@
+import { preview, staging } from '../../channel';
 import React, { useState } from 'react';
 import { CloudDownload, CloudUpload, Database, History, Save } from 'lucide-react';
 import { PullReport, SyncOutcome } from '../../types';
@@ -22,11 +23,12 @@ const MOCK_SYNC_API_URL = 'mock://cloud-sync';
 const MOCK_SYNC_TOKEN = 'mock-token';
 
 interface SyncSectionProps {
+  testSheetEnabled: boolean;
   syncApiUrl: string;
   syncToken: string;
   setSyncApiUrl: (value: string) => void;
   setSyncToken: (value: string) => void;
-  onSaveSyncConfig: () => Promise<void>;
+  onSaveSyncConfig: (enableTestSheet: boolean) => Promise<void>;
   onTriggerSync: (label: string) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
   onOpenPullReports: (reportId?: string) => void;
@@ -37,6 +39,7 @@ interface SyncSectionProps {
 }
 
 const SyncSection: React.FC<SyncSectionProps> = ({
+  testSheetEnabled,
   syncApiUrl,
   syncToken,
   setSyncApiUrl,
@@ -53,9 +56,11 @@ const SyncSection: React.FC<SyncSectionProps> = ({
   const [isPullDialogOpen, setIsPullDialogOpen] = useState(false);
   const openSyncProgressAction: SettingsStatusAction = { label: '查看同步狀態', onClick: onOpenSyncProgress };
 
+  const [optIn, setOptIn] = React.useState(false);
+  React.useEffect(() => setOptIn(testSheetEnabled), [testSheetEnabled]);
   const handleSaveSyncConfig = async () => {
     try {
-      await onSaveSyncConfig();
+      await onSaveSyncConfig(optIn);
       const syncResult = await onTriggerSync('同步設定後立即同步');
       applyOperationMessage(
         buildSyncedOperationMessage('同步設定已儲存', syncResult),
@@ -84,6 +89,16 @@ const SyncSection: React.FC<SyncSectionProps> = ({
     <SettingsSection>
       <div className={sectionPanelClassName}>
         <div className="space-y-4">
+          {preview && <p>PR 預覽僅使用本機 mock，不連線至試算表。</p>}
+          {staging && (
+            <div className="space-y-3 rounded-xl bg-amber-500/15 p-3 font-bold text-amber-200">
+              <p>目前使用：{testSheetEnabled ? "測試 Sheet" : "本機 mock"}</p>
+              <p>僅限測試 Sheet，禁止使用正式網址、權杖或真實資料。系統無法辨識試算表用途。</p>
+              <p>預設為本機 mock。儲存後立即同步，設定會保留。取消勾選再儲存可清除連線並切回 mock。</p>
+              <label><input type="checkbox" checked={optIn} onChange={e => setOptIn(e.target.checked)} /> 我已確認此端點只連到測試 Sheet</label>
+            </div>
+          )}
+          {!preview && (!staging || optIn) && <>
           <div className="space-y-2">
             <label className={sectionLabelClassName}>Sync API URL</label>
             <input
@@ -104,11 +119,12 @@ const SyncSection: React.FC<SyncSectionProps> = ({
               className={sectionInputClassName}
             />
           </div>
+          </>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button type="button" onClick={() => void handleSaveSyncConfig()} className={sectionCyanButtonClassName}>
+            {!preview && <button type="button" onClick={() => void handleSaveSyncConfig()} className={sectionCyanButtonClassName}>
               <Save size={16} />
-              儲存同步設定
-            </button>
+              {staging && !optIn ? '清除測試連線，使用 mock' : '儲存同步設定'}
+            </button>}
             <button type="button" onClick={onOpenSyncProgress} className={sectionSecondaryButtonClassName}>
               <CloudUpload size={16} />
               開啟同步狀態頁
@@ -121,10 +137,10 @@ const SyncSection: React.FC<SyncSectionProps> = ({
               <History size={16} />
               查看同步紀錄
             </button>
-            <button type="button" onClick={handleUseMockSyncConfig} className={sectionSecondaryButtonClassName}>
+            {!staging && !preview && <button type="button" onClick={handleUseMockSyncConfig} className={sectionSecondaryButtonClassName}>
               <Database size={16} />
               使用 mock API
-            </button>
+            </button>}
           </div>
         </div>
       </div>

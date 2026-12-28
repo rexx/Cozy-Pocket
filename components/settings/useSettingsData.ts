@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { channel, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../../channel';
 import { db } from '../../db';
 import { GEMINI_API_KEY_SETTING_KEY, getGeminiApiKey } from '../../preferences';
 
@@ -7,6 +8,7 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
   const [draft, setDraft] = useState({ geminiApiKeyInput: '', syncApiUrl: '', syncToken: '' });
   const { geminiApiKeyInput, syncApiUrl, syncToken } = draft;
   const [hasGeminiApiKey, setHasGeminiApiKey] = useState(false);
+  const [testSheetEnabled, setTestSheetEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   // A slow initial read must not overwrite edits made while it was pending.
   const edits = useRef<Partial<typeof draft>>({});
@@ -17,8 +19,17 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
 
   useEffect(() => {
     let active = true;
-    db.settings.bulkGet([GEMINI_API_KEY_SETTING_KEY, 'syncApiUrl', 'syncToken'])
-      .then(([key, url, token]) => {
+    const load = async () => {
+      if (channel) {
+        const sheet = staging ? await db.settings.get(testSheetKey) : undefined;
+        if (!active) return;
+        const config = readTestSheet(sheet?.value);
+        if (config !== mockConfig) {
+          setTestSheetEnabled(true);
+          setDraft({ geminiApiKeyInput: '', syncApiUrl: config.apiUrl, syncToken: config.token, ...edits.current });
+        }
+      } else {
+        const [key, url, token] = await db.settings.bulkGet([GEMINI_API_KEY_SETTING_KEY, 'syncApiUrl', 'syncToken']);
         if (!active) return;
         const savedKey = getGeminiApiKey(key?.value);
         setDraft({
@@ -28,11 +39,12 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
           ...edits.current,
         });
         setHasGeminiApiKey(savedKey.length > 0);
-        setLoaded(true);
-      })
-      .catch(() => {
-        if (active) onNotify('設定讀取失敗，請重新開啟設定頁');
-      });
+      }
+      setLoaded(true);
+    };
+    void load().catch(() => {
+      if (active) onNotify('設定讀取失敗，請重新開啟設定頁');
+    });
     return () => { active = false; };
   }, [onNotify]);
 
@@ -54,8 +66,21 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
     onDataChange();
   };
 
-  const saveSyncConfig = async (): Promise<void> => {
+  const saveSyncConfig = async (enableTestSheet: boolean): Promise<void> => {
     requireLoaded();
+    if (preview) throw new Error('PR 預覽僅使用 mock');
+    if (staging) {
+      if (enableTestSheet) {
+        const value = testSheetConfig(syncApiUrl.trim(), syncToken);
+        await db.settings.put({ key: testSheetKey, value });
+      } else {
+        await db.settings.delete(testSheetKey);
+        edit({ syncApiUrl: '', syncToken: '' });
+      }
+      setTestSheetEnabled(enableTestSheet);
+      onDataChange();
+      return;
+    }
     await db.transaction('rw', db.settings, () => db.settings.bulkPut([
       { key: 'syncApiUrl', value: syncApiUrl.trim() },
       { key: 'syncToken', value: syncToken.trim() }
@@ -65,7 +90,7 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
 
   return {
     ...draft,
-    hasGeminiApiKey,
+    hasGeminiApiKey, testSheetEnabled,
     setGeminiApiKeyInput: (value: string) => edit({ geminiApiKeyInput: value }),
     setSyncApiUrl: (value: string) => edit({ syncApiUrl: value }),
     setSyncToken: (value: string) => edit({ syncToken: value }),
