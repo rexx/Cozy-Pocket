@@ -318,7 +318,7 @@ export const summarizeMerchant = (transactions: Transaction[]) => {
       months.set(month, monthly);
     }
     const category = CATEGORIES.find(item => item.id === tx.categoryId)?.name ?? '未分類';
-    const payment = tx.paymentMethod.trim() || '未指定';
+    const payment = (tx.paymentMethod ?? '').trim() || '未指定';
     categories.set(category, (categories.get(category) ?? 0) + 1);
     payments.set(payment, (payments.get(payment) ?? 0) + 1);
   }

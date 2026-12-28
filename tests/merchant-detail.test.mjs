@@ -32,3 +32,11 @@ test('empty merchant has no stale rows', () => {
     totals: {}, months: [], categories: [], payments: [], recent: [],
   });
 });
+
+test('legacy rows without a payment method share the blank payment bucket', () => {
+  const legacy = tx(7, -10);
+  delete legacy.paymentMethod;
+  const summary = summarizeMerchant([legacy, { ...tx(7, -5), paymentMethod: '  ' }, tx(7, -2)]);
+  assert.deepEqual(summary.payments, [['未指定', 2], ['cash', 1]]);
+  assert.equal(summary.totals.TWD.expense, 17);
+});
