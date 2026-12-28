@@ -192,6 +192,7 @@ this.version(2).stores({
 │  └─ 同步紀錄
 ├─ Tag 管理（設定子頁）
 ├─ 商家管理（設定子頁）
+│  └─ 商家詳情
 ├─ 匯入匯出（設定子頁）
 └─ 開發工具（設定子頁）
 
@@ -218,6 +219,7 @@ this.version(2).stores({
 *   `同步設定`：`components/settings/SyncSection.tsx`（年度雲端同步 dialog 為 `components/settings/PullYearDialog.tsx`）
 *   `Tag 管理`：`components/settings/TagManagementSection.tsx`
 *   `商家管理`：`components/settings/MerchantManagementSection.tsx`
+*   `商家詳情`：`components/MerchantDetailPage.tsx`
 *   `匯入匯出`：`components/settings/ImportExportSection.tsx`
 *   `開發工具`：`components/settings/DangerZoneSection.tsx`
 
@@ -325,6 +327,7 @@ this.version(2).stores({
 *   tag 名稱目前仍區分大小寫，例如 `food` 與 `Food` 會視為不同 tag，也不會互相去重。
 
 ### 6.11 商家管理
+*   選取商家後按「查看商家詳情」，可查看全部交易的分幣別收支、最近六個有交易的月份、類別與付款方式筆數。收支沿用統計頁規則，按交易類型累加金額絕對值。最近十筆可點入修改。返回商家管理時保留搜尋與選取，若最後一筆已移出則提示重選。
 *   商家名稱目前仍保存在每筆交易的 `merchant` 欄位中，商家更名會以批次更新交易的方式完成。
 *   「商家管理」已整併為「資料與設定」內的設定子頁，從設定首頁的商家入口卡片進入，返回時回到設定首頁。
 *   商家清單支援即時搜尋，並預設每次顯示 200 個商家，可用「載入更多」展開後續項目；商家清單與相關交易列表高度最多佔視窗高度一半，超過時在各自列表內捲動。
