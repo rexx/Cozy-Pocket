@@ -1,0 +1,16 @@
+import { expect, it } from 'vitest';
+import { getSettingsSection, getSettingsView } from '../settingsRoutes';
+
+it.each(['preferences', 'ai', 'sync', 'tags', 'merchant', 'import-export', 'danger'])(
+  'preserves the history key for %s',
+  (section) => {
+    const view = `settings-${section}`;
+    expect(getSettingsView(section)).toBe(view);
+    expect(getSettingsSection(view)).toBe(section);
+  },
+);
+
+it.each(['home', 'search', 'stats', 'settings', 'sync', 'pull-reports'])(
+  'keeps %s outside settings subpages',
+  (view) => expect(getSettingsSection(view)).toBeNull(),
+);
