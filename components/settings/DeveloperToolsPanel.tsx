@@ -1,8 +1,10 @@
+import { channel, preview, staging } from '../../channel';
 import { useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { Bell, BellRing, MessageSquareText } from 'lucide-react';
 import { sectionCyanButtonClassName, sectionPanelClassName } from './SettingsSection';
 
+const environment = preview ? `PR #${channel.slice(3)}` : staging ? 'Staging' : 'Prod';
 const buildTime = format(new Date(__BUILD_TIME__), 'yyyy-MM-dd HH:mm:ss');
 
 export default function DeveloperToolsPanel({ onNotify }: { onNotify: (message: string) => void }) {
@@ -36,6 +38,7 @@ export default function DeveloperToolsPanel({ onNotify }: { onNotify: (message: 
       <section className={sectionPanelClassName}>
         <h2 className="font-black text-white">建置資訊</h2>
         <div className="mt-2 space-y-1 text-sm text-slate-300 select-text">
+          <p>建置環境 <code>{environment}</code></p>
           <p>App 版本 <code>v{__APP_VERSION__}</code></p>
           <p>Git 提交 <code>{__BUILD_COMMIT__}</code></p>
           <p>建置時間（本地時間）<br /><time dateTime={__BUILD_TIME__}>{buildTime}</time></p>

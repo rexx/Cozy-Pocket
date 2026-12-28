@@ -5,7 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import type { TransactionSyncInfo } from './components/AddTransactionModal';
-import type { SettingsSectionPage } from './components/SettingsPage';
+import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
@@ -41,45 +41,10 @@ const SyncStatusPage = React.lazy(() => import('./components/SyncStatusPage'));
 const SearchPage = React.lazy(() => import('./components/SearchPage'));
 const AddTransactionModal = React.lazy(() => import('./components/AddTransactionModal'));
 
-type AppView =
-  | 'home'
-  | 'search'
-  | 'stats'
-  | 'settings'
-  | 'settings-preferences'
-  | 'settings-ai'
-  | 'settings-sync'
-  | 'settings-tags'
-  | 'settings-merchant'
-  | 'settings-import-export'
-  | 'settings-danger'
-  | 'sync'
-  | 'pull-reports';
-
 interface AppHistoryState {
   view: AppView;
   syncReturnView?: 'home' | 'settings';
 }
-
-const SETTINGS_SECTION_VIEW_MAP: Record<SettingsSectionPage, AppView> = {
-  preferences: 'settings-preferences',
-  ai: 'settings-ai',
-  sync: 'settings-sync',
-  tags: 'settings-tags',
-  merchant: 'settings-merchant',
-  'import-export': 'settings-import-export',
-  danger: 'settings-danger',
-};
-
-const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> = {
-  'settings-preferences': 'preferences',
-  'settings-ai': 'ai',
-  'settings-sync': 'sync',
-  'settings-tags': 'tags',
-  'settings-merchant': 'merchant',
-  'settings-import-export': 'import-export',
-  'settings-danger': 'danger',
-};
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
@@ -289,7 +254,7 @@ const App: React.FC = () => {
       setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
       setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
       setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
-      setIsSyncConfigured(Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
+      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
     }
@@ -1028,7 +993,7 @@ const App: React.FC = () => {
   const syncProgressPercent = syncProgressUI.total > 0
     ? Math.round((syncProgressUI.processed / syncProgressUI.total) * 100)
     : 0;
-  const settingsSection = SETTINGS_VIEW_SECTION_MAP[activeView] ?? null;
+  const settingsSection = getSettingsSection(activeView);
   const transactionModalProps = {
     initialDate: selectedDate,
     editingTransaction,
@@ -1083,8 +1048,10 @@ const App: React.FC = () => {
           <SettingsPage
             section={settingsSection}
             onClose={() => navigateBack('home')}
-            onCloseSection={() => navigateBack('settings')}
-            onOpenSection={(section) => setActiveView(SETTINGS_SECTION_VIEW_MAP[section])}
+            showMerchantDetail={activeView === 'settings-merchant-detail'}
+            onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
+            onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? getSettingsView('merchant') : 'settings')}
+            onOpenSection={(section) => setActiveView(getSettingsView(section))}
             onDataChange={refreshData}
             onInsertExamples={insertExampleTransactions}
             onPreviewDeleteExamples={previewSampleTransactions}

@@ -1,3 +1,4 @@
+import { channel } from '../channel';
 import { format } from 'date-fns';
 import { db, type AppSetting } from '../db';
 import { PullReport } from '../types';
@@ -53,6 +54,7 @@ const downloadJsonFile = (fileName: string, content: string): void => {
 export const buildSettingsBackup = async (
   options: SettingsBackupOptions
 ): Promise<SettingsBackupFile> => {
+  if (channel) throw new Error('測試版不支援設定備份');
   const storedSettings = await db.settings.toArray();
   const excludedKeys = new Set<string>();
   if (!options.includeGeminiApiKey) excludedKeys.add(GEMINI_API_KEY_SETTING_KEY);
@@ -173,6 +175,7 @@ export const parseSettingsBackupFile = async (
 export const restoreSettingsBackup = async (
   backup: SettingsBackupFile
 ): Promise<SettingsBackupRestoreResult> => {
+  if (channel) throw new Error('測試版不支援還原設定');
   if (backup.settings.length > 0) {
     await db.settings.bulkPut(backup.settings);
   }

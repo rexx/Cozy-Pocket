@@ -9,7 +9,7 @@
 
 ## 關鍵變更
 
-- 將 page loader 與 route/page selection 邏輯抽出到獨立 helper 或 component。
+- 將 page loader 與 route/page selection 邏輯抽出到獨立 helper 或 component。第一步由 `settingsRoutes.ts` 負責七個設定子頁與 AppView 的雙向對照，非子頁回傳 null。歷史紀錄、頁面載入與資料流仍留在原處。驗收時逐頁確認進入、返回與瀏覽器前進。
 - 將 transaction modal orchestration 拆成明確的 hook 或 container。
 - 將 shared data hooks 逐步拆出，讓 `App.tsx` 聚焦於高階 app state 與 page 組合。
 - 每次拆分保持小步提交，避免同時改動 routing、資料流與視覺結構。
