@@ -1,3 +1,4 @@
+import type { Reviewed } from '../services/managementWriteService';
 import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../channel';
 
 import React, { useState, useEffect } from 'react';
@@ -60,12 +61,12 @@ interface SettingsPageProps {
   onErrorBannerVisibleChange: (visible: boolean) => void;
   tagSummaries: TagUsageSummary[];
   merchantSummaries: MerchantUsageSummary[];
-  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview>;
-  onReplaceTag: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview & { syncResult: SyncOutcome }>;
+  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<Reviewed<TagReplacementPreview>>;
+  onReplaceTag: (reviewed: Reviewed<TagReplacementPreview>) => Promise<TagReplacementPreview & { syncResult: SyncOutcome }>;
   onGetTagTransactions: (tag: string) => Promise<Transaction[]>;
   onTagTransactionClick: (transaction: Transaction) => void;
-  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview>;
-  onRenameMerchant: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
+  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<Reviewed<MerchantRenamePreview>>;
+  onRenameMerchant: (reviewed: Reviewed<MerchantRenamePreview>) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
   onGetMerchantTransactions: (merchant: string) => Promise<Transaction[]>;
   onMerchantTransactionClick: (transaction: Transaction) => void;
 }
