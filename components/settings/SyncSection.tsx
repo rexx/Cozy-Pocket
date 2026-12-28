@@ -26,7 +26,8 @@ interface SyncSectionProps {
   syncToken: string;
   setSyncApiUrl: (value: string) => void;
   setSyncToken: (value: string) => void;
-  onSaveSyncConfig: () => Promise<SyncOutcome>;
+  onSaveSyncConfig: () => Promise<void>;
+  onTriggerSync: (label: string) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
   onOpenPullReports: (reportId?: string) => void;
   onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
@@ -40,7 +41,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
   syncToken,
   setSyncApiUrl,
   setSyncToken,
-  onSaveSyncConfig,
+  onTriggerSync, onSaveSyncConfig,
   onOpenSyncProgress,
   onOpenPullReports,
   onPullFromCloud,
@@ -54,7 +55,8 @@ const SyncSection: React.FC<SyncSectionProps> = ({
 
   const handleSaveSyncConfig = async () => {
     try {
-      const syncResult = await onSaveSyncConfig();
+      await onSaveSyncConfig();
+      const syncResult = await onTriggerSync('同步設定後立即同步');
       applyOperationMessage(
         buildSyncedOperationMessage('同步設定已儲存', syncResult),
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
