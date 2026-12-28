@@ -14,8 +14,37 @@
 
 - main push 更新 /Cozy-Pocket/staging/。手動 staging 留空 value。若 main 已前進，過時建置停止。
 - PR 自動跑只讀 guardrails。審查來源後選 preview，填開啟中的同 repo PR 編號 N，網址為 /Cozy-Pocket/preview/pr-N/。舊 PR（例如 #11、#16）先由維護者將新 main 正常合入 feature branch，再預覽。缺少建置模式會停止，不改寫原始碼。
-- 同 repo PR 關閉後，無權限的 Preview closed 工作流程以執行名稱傳遞編號。main 上的 Pages 工作流程重新查詢 PR，確認已關閉且有預覽目錄後才清理。失敗時選 remove 填已關閉編號。這不會刪除裝置已安裝的離線副本。發布前會重查來源，若檢查後狀態才改變，以排隊的清理或新 preview 更新。
+- 同 repo PR 關閉時，無權限的 Preview closed 工作流程嘗試傳遞編號。main 上的 Pages 重新查詢 PR，確認已關閉且有預覽目錄後才清理。事件可能遺漏，請依下方步驟核對。
 - 負責人驗收 staging 後選 production，填目前 staging 對應的完整 main SHA（pages-state 的 staged-sha）。限 main 第一父系。發布以正式設定重建。已成功發布後若要回退，請在 main revert 後重新驗收發布。
+
+## Preview 殘留檢查與人工清理
+
+合併衝突可能阻止 `pull_request.closed` 觸發，事件資料不完整時也可能無法取得 PR 編號。若關閉後沒看到清理紀錄、執行失敗或預覽仍存在，請等 Pages 佇列清空，再從可信任的 main 環境執行以下 Bash 命令。只用 gh 和 jq 讀取 GitHub API，不執行 PR 程式、不寫入或部署。
+
+```bash
+(
+  set -euo pipefail
+  repo=rexx/Cozy-Pocket
+  gh api --method GET "repos/$repo/git/trees/pages-state?recursive=1" |
+    jq -r 'if .truncated != false then error("Incomplete tree") else
+      .tree[] | select(.type == "tree") | .path |
+      capture("^site/preview/pr-(?<n>[1-9][0-9]{0,8})$").n end' |
+    while read -r n; do
+      gh api --method GET "repos/$repo/pulls/$n" |
+        jq -r --arg repo "$repo" --arg n "$n" '
+          if (.number | tostring) == $n and .state == "closed" and
+             .base.ref == "main" and .base.repo.full_name == $repo and
+             .head.repo.full_name == $repo
+          then "pr-\($n) CHECK \(.html_url)" else "pr-\($n) SKIP" end'
+    done
+)
+```
+
+成功且無輸出表示沒有符合命名的預覽目錄。若查詢失敗或清單不完整，停止操作。保留所有 SKIP 項目。逐一開啟 CHECK 連結，重新確認編號、來源與目標都是 rexx/Cozy-Pocket、目標分支是 main，且 PR 仍已關閉（含已合併）。若已重開或資訊不明，保留目錄。
+
+實際清理請到 Actions → Pages → Run workflow，選可信任的 main，action 選 `remove`，value 只填該筆數字 N。一次處理一筆。成功後再掃描，核對該次 pages-state 提交的 site/ 差異只刪除 `site/preview/pr-N/`，正式站、Staging 和其他預覽的 Git blob 均不變。已安裝的離線副本仍可能保留。
+
+首次合併後，觀察下一次有預覽的同 repo PR 關閉或合併，確認 Preview closed 傳出正確編號、main 的 Pages 成功清理並通過上述比對。另確認沒有預覽的 PR 關閉時會跳過部署。若事件未送達，依上述人工流程補清。
 
 ## 部署中斷
 
