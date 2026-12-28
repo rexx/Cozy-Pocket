@@ -1,3 +1,4 @@
+import { storageKey } from '../channel';
 import { db } from '../db';
 import {
   PullReport,
@@ -51,7 +52,7 @@ interface SyncConfig {
 
 const BATCH_SIZE = 50;
 const MOCK_SYNC_API_URL = 'mock://cloud-sync';
-const MOCK_SYNC_STORAGE_KEY = 'cozy-pocket.mock-cloud-sync.v1';
+const MOCK_SYNC_STORAGE_KEY = storageKey('cozy-pocket.mock-cloud-sync.v1');
 const MOCK_DEMO_ID_PREFIX = 'mock-demo';
 
 const normalizeErrorMessage = (value: unknown, fallback: string): string => {

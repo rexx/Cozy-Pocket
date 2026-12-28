@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -20,9 +20,29 @@ const resolveBuildCommit = (): string => {
   }
 };
 
+const channel = process.env.PAGES_CHANNEL ?? '';
+if (channel && !/^(staging|pr-[1-9][0-9]*)$/.test(channel)) throw new Error('Invalid Pages channel');
+const base = '/Cozy-Pocket/' + (channel === 'staging' ? 'staging/' : channel ? 'preview/' + channel + '/' : '');
+const title = channel === 'staging' ? 'Cozy Staging' : 'Cozy PR ' + channel.slice(3);
+
 export default defineConfig({
   plugins: [
     react(),
+    Boolean(channel) && {
+      name: 'channel-installation',
+      transformIndexHtml(html) {
+        return html.replaceAll('Cozy Pocket', title).replace('<head>', `<head>
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; script-src 'self'">`);
+      },
+      // Vite copies public/ before writeBundle. Workbox hashes it at closeBundle.
+      writeBundle({ dir }) {
+        const path = dir + '/manifest.json';
+        const manifest = JSON.parse(readFileSync(path, 'utf8'));
+        writeFileSync(path, JSON.stringify({
+          ...manifest, id: base, start_url: base, scope: base, name: title, short_name: title,
+        }));
+      },
+    },
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -34,36 +54,37 @@ export default defineConfig({
       // duplicate entries in the precache manifest.
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json}'],
+        // Workbox's outdated-cache cleanup uses substring matching on scope.
+        // The root worker would delete every nested installation's precache.
+        cleanupOutdatedCaches: false,
+        navigateFallbackDenylist: channel ? [] : [/^\/Cozy-Pocket\/(staging|preview)(?:[/?]|$)/],
         runtimeCaching: [
           {
-            urlPattern: ({ request, url }) =>
-              request.destination === 'document' ||
-              request.destination === 'script' ||
-              request.destination === 'style' ||
-              request.destination === 'image' ||
-              request.destination === 'font' ||
-              request.destination === 'manifest' ||
-              url.origin === self.location.origin,
+            urlPattern: channel
+              ? ({ url }) => url.href.startsWith(new URL('.', self.location.href).href)
+              : ({ url }) => url.href.startsWith(new URL('.', self.location.href).href)
+                && !/^\/Cozy-Pocket\/(staging|preview)(?:[/?]|$)/.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {
-              cacheName: 'cozy-pocket-static',
+              cacheName: channel ? 'cozy-pocket-static-' + channel : 'cozy-pocket-static',
             },
           },
         ],
       },
     }),
   ],
-  // Must stay aligned with id / start_url / scope in public/manifest.json and
+  // Keep base aligned with manifest identity and
   // the icon paths in index.html. A mismatch installs fine but makes an offline
   // cold start request a URL the service worker never cached.
   // Every build gets a fresh __BUILD_TIME__, so the main chunk hash always
   // changes and the service worker precache revision always advances.
   define: {
+    __CHANNEL__: JSON.stringify(channel),
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_COMMIT__: JSON.stringify(resolveBuildCommit()),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
-  base: '/Cozy-Pocket/',
+  base,
   build: {
     outDir: 'dist',
     emptyOutDir: true,

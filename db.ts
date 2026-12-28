@@ -1,3 +1,4 @@
+import { databaseName } from './channel';
 
 import Dexie from 'dexie';
 import type { Table } from 'dexie';
@@ -14,7 +15,7 @@ export class CozyPocketDB extends Dexie {
   pullReports!: Table<PullReport>;
 
   constructor() {
-    super('CozyPocketDB');
+    super(databaseName);
     this.version(1).stores({
       transactions: '++id, timestamp, categoryId, type, currency',
       settings: 'key'

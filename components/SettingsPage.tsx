@@ -1,3 +1,4 @@
+import { clearLocalKeys } from '../channel';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -241,7 +242,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   });
 
   const resetLocalData = async (): Promise<void> => {
-    localStorage.clear();
+    clearLocalKeys();
     await db.delete();
   };
 

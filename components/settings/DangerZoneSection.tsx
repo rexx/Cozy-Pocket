@@ -46,7 +46,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
   const handleResetLocalData = async () => {
     const confirmed = await confirmAction({
       title: '重置本機資料？',
-      text: '這會清除 Local Storage 與 IndexedDB 的所有資料，且無法復原。',
+      text: '這會清除此版本的本機設定與交易資料，且無法復原。',
       confirmButtonText: '重置',
       cancelButtonText: '取消',
       tone: 'danger',
@@ -152,7 +152,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">
             <p className={sectionLabelClassName}>Reset Local Data</p>
-            <p className="text-sm text-slate-300">清除 Local Storage 與 IndexedDB，並重新載入頁面。</p>
+            <p className="text-sm text-slate-300">清除此版本的本機資料，並重新載入頁面。</p>
           </div>
           <button type="button" onClick={() => void handleResetLocalData()} className={`${sectionRedButtonClassName} mt-auto w-full`}>
             <Trash2 size={16} />

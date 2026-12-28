@@ -1,3 +1,4 @@
+import { storageKey } from './channel';
 import { db, type AppSetting } from './db';
 import { type CalendarViewMode, type PaymentMethodDisplayMode } from './types';
 
@@ -78,7 +79,7 @@ export const getHomeCalendarViewMode = (value: unknown): CalendarViewMode => (
 const readLegacyLocalStorageValue = (key: string): string | null => {
   if (typeof window === 'undefined') return null;
   try {
-    return window.localStorage.getItem(key);
+    return window.localStorage.getItem(storageKey(key));
   } catch {
     return null;
   }
@@ -87,7 +88,7 @@ const readLegacyLocalStorageValue = (key: string): string | null => {
 const removeLegacyLocalStorageValue = (key: string): void => {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(key);
+    window.localStorage.removeItem(storageKey(key));
   } catch {
     // A failed cleanup is harmless: the settings table already won the read.
   }
