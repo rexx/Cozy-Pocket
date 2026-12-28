@@ -148,21 +148,22 @@ const cloneTransactionSnapshot = (tx: Transaction): Transaction => ({
   lastSyncError: tx.lastSyncError,
 });
 
-const setSyncStatusForItems = async (
-  items: Transaction[],
+const updateUploadStatus = async (
+  sent: Transaction,
   syncStatus: Transaction['syncStatus'],
-  lastSyncError?: string
-) => {
-  for (const item of items) {
-    const existing = await db.transactions.get(item.id);
-    if (!existing) continue;
-    await db.transactions.put({
-      ...existing,
-      syncStatus,
-      lastSyncError,
-      updatedAt: existing.updatedAt || Date.now(),
-    });
-  }
+  lastSyncError?: string,
+  skipSynced = false
+): Promise<boolean> => {
+  // Dexie modify counts matching keys even when the callback skips the write.
+  let applied = false;
+  await db.transactions.where('id').equals(sent.id).modify((current) => {
+    if (compareLocalAndCloud(current, sent) !== 'same') return false;
+    if (current.syncStatus === 'synced' && (skipSynced || syncStatus === 'error')) return false;
+    current.syncStatus = syncStatus;
+    current.lastSyncError = lastSyncError;
+    applied = true;
+  });
+  return applied;
 };
 
 const getSyncConfig = async (): Promise<SyncConfig | null> => {
@@ -746,18 +747,14 @@ const normalizeResults = (
   });
 };
 
-const applyResultsToLocal = async (results: SyncResultItem[]) => {
-  for (const result of results) {
-    const existing = await db.transactions.get(result.id);
-    if (!existing) continue;
-
+const applyResultsToLocal = async (items: Transaction[], results: SyncResultItem[]) => {
+  // normalizeResults and the mock both return results in request order.
+  for (const [index, item] of items.entries()) {
+    const result = results[index];
+    if (result?.id !== item.id) continue;
     const isSynced = result.status === 'success' || result.status === 'skipped';
-    await db.transactions.put({
-      ...existing,
-      syncStatus: isSynced ? 'synced' : 'error',
-      lastSyncError: isSynced ? undefined : (result.message || 'Sync failed'),
-      updatedAt: existing.updatedAt || Date.now(),
-    });
+    await updateUploadStatus(item, isSynced ? 'synced' : 'error',
+      isSynced ? undefined : (result.message || 'Sync failed'));
   }
 };
 
@@ -1026,9 +1023,10 @@ const markFailedEntry = (
 };
 
 export const syncCreateItems = async (
-  items: Transaction[],
+  transactions: Transaction[],
   onProgress?: SyncProgressCallback
 ): Promise<SyncResultItem[]> => {
+  const items = transactions.map((tx) => ({ ...tx }));
   const config = await getSyncConfig();
   const total = items.length;
 
@@ -1065,7 +1063,7 @@ export const syncCreateItems = async (
     return offlineResults;
   }
 
-  await setSyncStatusForItems(items, 'syncing', undefined);
+  for (const item of items) await updateUploadStatus(item, 'syncing');
   onProgress?.({
     processed: 0,
     total,
@@ -1073,7 +1071,7 @@ export const syncCreateItems = async (
   });
 
   const results = await syncCreateItemsWithConfig(config, items);
-  await applyResultsToLocal(results);
+  await applyResultsToLocal(items, results);
   onProgress?.({
     processed: total,
     total,
@@ -1103,17 +1101,23 @@ export const syncPendingTransactions = async (
   let failed = 0;
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
-    const batch = pending.slice(i, i + BATCH_SIZE);
-    await setSyncStatusForItems(batch, 'syncing', undefined);
+    const candidates = pending.slice(i, i + BATCH_SIZE);
+    const batch: Transaction[] = [];
+    // Recheck the whole batch after earlier requests, without holding a lock over fetch.
+    await db.transaction('rw', db.transactions, async () => {
+      for (const item of candidates) {
+        if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
+      }
+    });
     onProgress?.({
       processed,
       total: pending.length,
       failed,
     });
     const batchResults = await syncCreateItemsWithConfig(config, batch);
-    await applyResultsToLocal(batchResults);
+    await applyResultsToLocal(batch, batchResults);
     allResults.push(...batchResults);
-    processed += batch.length;
+    processed += candidates.length;
     failed += batchResults.filter((result) => result.status === 'error').length;
     onProgress?.({
       processed,
@@ -1286,7 +1290,9 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
       if (shouldSimulateMockLocalWriteFailure(config, transactionId)) {
         throw new Error('Mock local write failure');
       }
-      await db.transactions.put(pushBackTx);
+      if (!await updateUploadStatus(pushBackTx, 'pending')) {
+        throw new Error('Local transaction changed before push back');
+      }
       pushBackItems.push(pushBackTx);
       entries.push({
         transactionId,
@@ -1320,7 +1326,9 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
       if (shouldSimulateMockLocalWriteFailure(config, localTx.id)) {
         throw new Error('Mock local write failure');
       }
-      await db.transactions.put(pushBackTx);
+      if (!await updateUploadStatus(pushBackTx, 'pending')) {
+        throw new Error('Local transaction changed before push back');
+      }
       pushBackItems.push(pushBackTx);
       entries.push({
         transactionId: localTx.id,
@@ -1345,7 +1353,7 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
   if (pushBackItems.length > 0) {
     const uniquePushBackItems = Array.from(new Map(pushBackItems.map((item) => [item.id, item])).values());
     const pushResults = await syncCreateItemsWithConfig(config, uniquePushBackItems);
-    await applyResultsToLocal(pushResults);
+    await applyResultsToLocal(uniquePushBackItems, pushResults);
 
     const pushResultMap = new Map(pushResults.map((result) => [result.id, result]));
     for (const entry of entries) {
