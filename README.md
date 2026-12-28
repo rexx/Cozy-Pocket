@@ -366,7 +366,7 @@ this.version(2).stores({
 **偏好的儲存位置**
 
 *   所有設定與偏好都存在 Dexie `settings` 表：`defaultCurrency`、`enabledCurrencies`、`paymentMethodDisplayMode`、`homeNavArrowsVisible`、`errorBannerVisible`、`homeCalendarViewMode`、`statsExcludedSubCategoryKeys`、`geminiApiKey`、`syncApiUrl`、`syncToken`。
-*   正常使用路徑不會往 `localStorage` 寫入任何設定。唯一還在使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`），以及危險操作的 `localStorage.clear()`。
+*   正常使用路徑不會往 `localStorage` 寫入任何設定。唯一還在使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`）。重置只移除此版本的 mock 與舊偏好 keys。
 *   `homeCalendarViewMode` 與 `statsExcludedSubCategoryKeys` 原本存在 `localStorage`。`preferences.ts` 的 `migrateLegacyLocalStoragePreferences()` 會在開機讀設定前執行一次性遷移：`settings` 已有該 key 就跳過（既有值永遠優先），寫入成功後才刪除 `localStorage` 原值，中途失敗時原值仍在、下次開機重試。
 *   兩者的寫入都由 change handler 負責而非 `useEffect`：effect 會在 mount 時一併觸發，與開機讀取形成 race，把預設值寫回去蓋掉已存的偏好。
 
@@ -432,7 +432,7 @@ this.version(2).stores({
 npm run dev -- --host 0.0.0.0 --port 5173
 ```
 
-GitHub Pages 部署目標：
+GitHub Pages 正式部署目標（[staging、PR preview 與發布操作](docs/pages.md)）：
 
 ```text
 https://rexx.github.io/Cozy-Pocket/
@@ -478,8 +478,8 @@ App 內建重置按鈕：
 確認框會提醒同步網址與權杖也會清除。若有未同步交易，會顯示筆數。確認後會再查一次，若讀取失敗或筆數改變就停止重置。筆數只反映查詢當下的本機同步狀態，無法保證雲端備份完整，也無法偵測筆數不變的編輯。
 
 確認並通過檢查後會執行：
-* `localStorage.clear()`
-* 刪除 `CozyPocketDB`（IndexedDB）
+* 移除此版本的 mock cloud 與兩個舊偏好 keys
+* 刪除此版本的 IndexedDB（正式版為 `CozyPocketDB`）
 * 自動重新載入頁面
 
 ---

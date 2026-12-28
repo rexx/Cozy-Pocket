@@ -250,7 +250,7 @@ const App: React.FC = () => {
       setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
       setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
       setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
-      setIsSyncConfigured(Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
+      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
     }

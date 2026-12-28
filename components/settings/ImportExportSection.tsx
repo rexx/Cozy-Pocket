@@ -384,6 +384,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           )}
         </div>
 
+        {!__CHANNEL__ && <>
         <div className={`${sectionPanelClassName} flex h-full flex-col space-y-4`}>
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Export Settings</p>
@@ -490,6 +491,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
             </button>
           )}
         </div>
+        </>}
       </div>
 
       <SettingsStatusCard status={status} />

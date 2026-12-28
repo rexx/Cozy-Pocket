@@ -83,7 +83,7 @@ The app is used in standalone PWA mode on iPhone. Layout is the most fragile are
 5. Don't optimize for desktop browser appearance at the cost of standalone mode
 
 Other PWA notes:
-- `vite.config.ts` `base` is hardcoded to `/Cozy-Pocket/`. The PWA manifest scope/start_url match. Forking and redeploying requires updating both.
+- Keep the production base at `/Cozy-Pocket/`. See `docs/pages.md` for nested test installations.
 - Service worker uses `autoUpdate` — users get new code on next app open without prompt.
 
 ## Sync endpoints — testing vs production
@@ -167,7 +167,7 @@ Classify every change with three questions: (1) does it write to the `transactio
 - **Docs gate: `npm run docs:check`** (`scripts/docs-check.mjs`) — validates markdown links resolve, completed references contain no plan-language, and every reference doc is linked from `TODO.md` / `CHANGELOG.md`. Run it after any docs change.
 - Run npm test (Vitest, Node 24) for pure guardrails. The build job also verifies the offline GAS contract before deployment.
 - No ESLint / Prettier / Biome
-- CI (`.github/workflows/deploy.yml`): a `docs-check` job runs `npm run docs:check`; the `build` job runs `npm run build` and is what gates deployment.
+- PR CI uses `.github/workflows/guardrails.yml`. Release gates and bootstrap are documented in `docs/pages.md`.
 
 When making data-correctness changes (CSV import/export, sync merge, AI parsing), prefer:
 - Small, reviewable diffs over batched refactors
@@ -274,7 +274,7 @@ Two layers, both required: the agent verifies in the Claude desktop app's in-app
 
 ### Operational reset
 
-User-facing reset: 資料與設定 → 開發工具 → 危險操作 → 「清除本機資料並重置」 (`localStorage.clear()` + delete `CozyPocketDB` + reload).
+User-facing reset: 資料與設定 → 開發工具 → 危險操作 → 「清除本機資料並重置」 (clear channel keys + delete channel DB + reload).
 
 ### Where to find more
 
