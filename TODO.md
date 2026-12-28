@@ -35,11 +35,11 @@
 
 ## Bundle / Chunk 優化待辦
 
-- 🔴 將非首頁 page 改為 `React.lazy`。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
+- 🔴 將非首頁 page 改為 `React.lazy`。待驗收首次開啟、搜尋焦點與離線操作。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
 - 🟡 將 `sweetalert2` 改為動態載入。待驗收首次確認及離線行為。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
 - 🟡 持續拆薄 `App.tsx`。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 建立 bundle size baseline 與驗收門檻。建置後以 `npm run bundle:check` 比對。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
-- 🟡 評估 PWA precache 對 lazy chunk 的實際影響。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
+- 🟡 評估 PWA precache 對 lazy chunk 的實際影響。依 2bc9875 對照測試建議保留預快取，待驗收。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
 - 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。沿用頁面 fallback，確認視窗失敗提示待驗收。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
 - 🟢 不優先拆 `HomePage` / `Calendar` 成 lazy chunk。（紀錄：[home-calendar-lazy-chunk-deprioritized.md](docs/todo-references/home-calendar-lazy-chunk-deprioritized.md)）
 - 🟢 不優先把 `lucide-react` 再切得更碎。（紀錄：[lucide-react-further-splitting.md](docs/todo-references/lucide-react-further-splitting.md)）

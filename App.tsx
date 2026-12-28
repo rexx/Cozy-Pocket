@@ -4,13 +4,11 @@ import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
-import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
-import SettingsPage, { type SettingsSectionPage } from './components/SettingsPage';
-import SyncStatusPage from './components/SyncStatusPage';
-import SearchPage from './components/SearchPage';
+import type { TransactionSyncInfo } from './components/AddTransactionModal';
+import type { SettingsSectionPage } from './components/SettingsPage';
+import LazyPanel from './components/LazyPanel';
+import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import MonthlyStatsPage from './components/MonthlyStatsPage';
-import PullReportsPage from './components/PullReportsPage';
 import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
@@ -35,6 +33,13 @@ import {
   parseExcludedSubCategoryKeys,
   migrateLegacyLocalStoragePreferences,
 } from './preferences';
+
+const MonthlyStatsPage = React.lazy(() => import('./components/MonthlyStatsPage'));
+const SettingsPage = React.lazy(() => import('./components/SettingsPage'));
+const PullReportsPage = React.lazy(() => import('./components/PullReportsPage'));
+const SyncStatusPage = React.lazy(() => import('./components/SyncStatusPage'));
+const SearchPage = React.lazy(() => import('./components/SearchPage'));
+const AddTransactionModal = React.lazy(() => import('./components/AddTransactionModal'));
 
 type AppView =
   | 'home'
@@ -925,7 +930,7 @@ const App: React.FC = () => {
   }, []);
 
   const openSearchPage = () => {
-    // flushSync commits the view switch synchronously so SearchPage mounts
+    // flushSync commits the view switch synchronously so SearchHeader mounts
     // before focus(), keeping the call inside the same user-gesture context.
     // Required on iOS PWA: a setTimeout-deferred focus() loses the gesture
     // chain and the virtual keyboard refuses to pop up.
@@ -1041,24 +1046,30 @@ const App: React.FC = () => {
     suggestions: suggestionIndex,
   };
 
+  const transactionModal = isModalOpen && (
+    <LazyPanel overlay onClose={closeTransactionModal}>
+      <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
+    </LazyPanel>
+  );
+
   if (activeView === 'stats') {
     return (
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <MonthlyStatsPage
-          transactions={transactions}
-          initialDate={selectedDate}
-          defaultCurrency={defaultCurrency}
-          paymentMethodDisplayMode={paymentMethodDisplayMode}
-          excludedSubCategoryKeys={excludedSubCategoryKeys}
-          onExcludedSubCategoryKeysChange={handleExcludedSubCategoryKeysChange}
-          onBack={() => navigateBack('home')}
-          onTransactionClick={handleEditItem}
-        />
-        {isModalOpen && (
-          <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-        )}
+        <LazyPanel key="MonthlyStatsPage" onClose={() => navigateBack('home')}>
+          <MonthlyStatsPage
+            transactions={transactions}
+            initialDate={selectedDate}
+            defaultCurrency={defaultCurrency}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
+            excludedSubCategoryKeys={excludedSubCategoryKeys}
+            onExcludedSubCategoryKeysChange={handleExcludedSubCategoryKeysChange}
+            onBack={() => navigateBack('home')}
+            onTransactionClick={handleEditItem}
+          />
+        </LazyPanel>
+        {transactionModal}
       </div>
     );
   }
@@ -1068,42 +1079,42 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <SettingsPage
-          section={settingsSection}
-          onClose={() => navigateBack('home')}
-          onCloseSection={() => navigateBack('settings')}
-          onOpenSection={(section) => setActiveView(SETTINGS_SECTION_VIEW_MAP[section])}
-          onDataChange={refreshData}
-          onInsertExamples={insertExampleTransactions}
-          onPreviewDeleteExamples={previewSampleTransactions}
-          onDeleteExamples={deleteSampleTransactions}
-          onTriggerSync={triggerPendingSync}
-          onOpenSyncProgress={() => openSyncStatusFrom('settings')}
-          onOpenPullReports={openPullReportsPage}
-          onPullFromCloud={pullYearFromCloud}
-          pullYearOptions={pullYearOptions}
-          onNotify={showToast}
-          isOffline={isOfflineMode}
-          paymentMethodDisplayMode={paymentMethodDisplayMode}
-          onPaymentMethodDisplayModeChange={setPaymentMethodDisplayMode}
-          homeNavArrowsVisible={homeNavArrowsVisible}
-          onHomeNavArrowsVisibleChange={setHomeNavArrowsVisible}
-          errorBannerVisible={errorBannerVisible}
-          onErrorBannerVisibleChange={setErrorBannerVisible}
-          tagSummaries={tagUsageSummaries}
-          merchantSummaries={merchantUsageSummaries}
-          onPreviewTagReplacement={previewTagReplacement}
-          onReplaceTag={replaceTag}
-          onGetTagTransactions={getTagTransactions}
-          onTagTransactionClick={handleEditItem}
-          onPreviewMerchantRename={previewMerchantRename}
-          onRenameMerchant={renameMerchant}
-          onGetMerchantTransactions={getMerchantTransactions}
-          onMerchantTransactionClick={handleEditItem}
-        />
-        {isModalOpen && (
-          <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-        )}
+        <LazyPanel key="SettingsPage" onClose={() => navigateBack('home')}>
+          <SettingsPage
+            section={settingsSection}
+            onClose={() => navigateBack('home')}
+            onCloseSection={() => navigateBack('settings')}
+            onOpenSection={(section) => setActiveView(SETTINGS_SECTION_VIEW_MAP[section])}
+            onDataChange={refreshData}
+            onInsertExamples={insertExampleTransactions}
+            onPreviewDeleteExamples={previewSampleTransactions}
+            onDeleteExamples={deleteSampleTransactions}
+            onTriggerSync={triggerPendingSync}
+            onOpenSyncProgress={() => openSyncStatusFrom('settings')}
+            onOpenPullReports={openPullReportsPage}
+            onPullFromCloud={pullYearFromCloud}
+            pullYearOptions={pullYearOptions}
+            onNotify={showToast}
+            isOffline={isOfflineMode}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
+            onPaymentMethodDisplayModeChange={setPaymentMethodDisplayMode}
+            homeNavArrowsVisible={homeNavArrowsVisible}
+            onHomeNavArrowsVisibleChange={setHomeNavArrowsVisible}
+            errorBannerVisible={errorBannerVisible}
+            onErrorBannerVisibleChange={setErrorBannerVisible}
+            tagSummaries={tagUsageSummaries}
+            merchantSummaries={merchantUsageSummaries}
+            onPreviewTagReplacement={previewTagReplacement}
+            onReplaceTag={replaceTag}
+            onGetTagTransactions={getTagTransactions}
+            onTagTransactionClick={handleEditItem}
+            onPreviewMerchantRename={previewMerchantRename}
+            onRenameMerchant={renameMerchant}
+            onGetMerchantTransactions={getMerchantTransactions}
+            onMerchantTransactionClick={handleEditItem}
+          />
+        </LazyPanel>
+        {transactionModal}
       </div>
     );
   }
@@ -1113,15 +1124,15 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <PullReportsPage
-          reports={pullReports}
-          focusReportId={focusedPullReportId}
-          onClose={() => navigateBack('settings')}
-          onDeleteReport={deletePullReport}
-        />
-        {isModalOpen && (
-          <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-        )}
+        <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
+          <PullReportsPage
+            reports={pullReports}
+            focusReportId={focusedPullReportId}
+            onClose={() => navigateBack('settings')}
+            onDeleteReport={deletePullReport}
+          />
+        </LazyPanel>
+        {transactionModal}
       </div>
     );
   }
@@ -1131,18 +1142,18 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <SyncStatusPage
-          transactions={transactions}
-          onClose={closeSyncStatusPage}
-          onSyncNow={handleSyncNow}
-          isSyncing={isManualSyncing || syncProgressUI.visible}
-          isOffline={isOfflineMode}
-          paymentMethodDisplayMode={paymentMethodDisplayMode}
-          onTransactionClick={handleEditItem}
-        />
-        {isModalOpen && (
-          <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-        )}
+        <LazyPanel key="SyncStatusPage" onClose={closeSyncStatusPage}>
+          <SyncStatusPage
+            transactions={transactions}
+            onClose={closeSyncStatusPage}
+            onSyncNow={handleSyncNow}
+            isSyncing={isManualSyncing || syncProgressUI.visible}
+            isOffline={isOfflineMode}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
+            onTransactionClick={handleEditItem}
+          />
+        </LazyPanel>
+        {transactionModal}
       </div>
     );
   }
@@ -1152,19 +1163,22 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <SearchPage
+        <SearchHeader
           searchQuery={searchQuery}
-          filteredTransactions={filteredTransactions}
           searchInputRef={searchInputRef}
-          paymentMethodDisplayMode={paymentMethodDisplayMode}
           onBack={closeSearchPage}
           onQueryChange={setSearchQuery}
           onClearQuery={() => setSearchQuery('')}
-          onTransactionClick={handleEditItem}
         />
-        {isModalOpen && (
-          <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-        )}
+        <LazyPanel key="SearchPage" onClose={closeSearchPage}>
+          <SearchPage
+            searchQuery={searchQuery}
+            filteredTransactions={filteredTransactions}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
+            onTransactionClick={handleEditItem}
+          />
+        </LazyPanel>
+        {transactionModal}
       </div>
     );
   }
@@ -1197,9 +1211,7 @@ const App: React.FC = () => {
         onTransactionClick={handleEditItem}
         formatStatAmount={formatStatAmount}
       />
-      {isModalOpen && (
-        <AddTransactionModal key={modalInstanceKey} {...transactionModalProps} />
-      )}
+      {transactionModal}
     </div>
   );
 };
