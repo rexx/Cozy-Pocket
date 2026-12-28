@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
+import { useManagementPreview } from './useManagementPreview';
 import ManagementSearch from './ManagementSearch';
 import { matchesListSearch } from '../../services/managementFilters';
 import { TagReplacementPreview, TagUsageSummary, normalizeTag, splitTags } from '../../services/tagService';
@@ -97,9 +98,10 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const filteredTags = searchTerm ? tagSummaries.filter(({ tag }) => matchesListSearch(tag, searchTerm)) : tagSummaries;
   const [selectedTag, setSelectedTag] = useState('');
   const [replacementInput, setReplacementInput] = useState('');
-  const [preview, setPreview] = useState<TagReplacementPreview | null>(null);
-  const [previewLoadingFor, setPreviewLoadingFor] = useState<'replacement' | 'removal' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { preview, loading: previewLoadingFor, run, clear } = useManagementPreview<TagReplacementPreview>(
+    tagSummaries, isSubmitting, selectedTag, replacementInput, setStatus,
+  );
   const [tagTransactions, setTagTransactions] = useState<Transaction[]>([]);
   const [isTagTransactionsLoading, setIsTagTransactionsLoading] = useState(false);
   const [scrollResetToken, setScrollResetToken] = useState(0);
@@ -120,7 +122,6 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     if (!hasSelectedTag) {
       setSelectedTag('');
       setReplacementInput('');
-      setPreview(null);
       setTagTransactions([]);
     }
   }, [isSubmitting, selectedTag, tagSummaries]);
@@ -207,8 +208,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
 
     setSelectedTag(nextSelectedTag);
     setReplacementInput('');
-    setPreview(null);
-    setPreviewLoadingFor(null);
+    clear();
     setIsSubmitting(false);
     if (!nextSelectedTag || willSwitchTag) {
       setTagTransactions([]);
@@ -225,25 +225,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     setReplacementInput(value);
     // The confirm button is shared, so any stale preview has to go: the text
     // on screen must always describe what confirming would actually do.
-    setPreview(null);
-  };
-
-  const runPreview = async (replacementTags: string[], source: 'replacement' | 'removal') => {
-    try {
-      setPreviewLoadingFor(source);
-      setStatus({ type: 'idle', message: '' });
-      setPreview(null);
-      const result = await onPreviewTagReplacement(selectedTag, replacementTags);
-      setPreview(result);
-      if (result.affectedCount === 0) {
-        setStatus({ type: 'warning', message: '預覽結果為 0 筆，無法執行' });
-      }
-    } catch (err: any) {
-      setPreview(null);
-      setStatus({ type: 'error', message: err.message || 'Tag 預覽失敗' });
-    } finally {
-      setPreviewLoadingFor(null);
-    }
+    clear();
   };
 
   const handlePreviewReplacement = async () => {
@@ -252,28 +234,23 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     // through to a removal preview wearing a rename label.
     const replacementTags = splitTags(replacementInput);
     if (replacementTags.length === 0) {
-      setPreview(null);
+      clear();
       setStatus({ type: 'warning', message: '請輸入新的 tag 名稱' });
       return;
     }
 
-    await runPreview(replacementTags, 'replacement');
+    await run('replacement', () => onPreviewTagReplacement(selectedTag, replacementTags));
   };
 
   const handlePreviewRemoval = async () => {
-    await runPreview([], 'removal');
+    await run('removal', () => onPreviewTagReplacement(selectedTag, []));
   };
 
-  const handleConfirm = async () => {
-    if (!preview || preview.affectedCount === 0) {
-      setStatus({ type: 'warning', message: '請先預覽受影響筆數後再執行' });
-      return;
-    }
-
+  const handleConfirm = async (verified: TagReplacementPreview) => {
     try {
       setIsSubmitting(true);
       setStatus({ type: 'idle', message: '' });
-      const result = await onReplaceTag(selectedTag, preview.replacementTags);
+      const result = await onReplaceTag(verified.oldTag, verified.replacementTags);
       await onDataChange();
       // A rename leaves a single successor tag worth keeping selected; a split
       // or a removal has no single target left to point at.
@@ -437,7 +414,11 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                 <div className="grid grid-cols-1 gap-3">
                   <button
                     type="button"
-                    onClick={() => void handleConfirm()}
+                    onClick={() => void run(
+                      'confirm',
+                      () => onPreviewTagReplacement(selectedTag, preview.replacementTags),
+                      handleConfirm,
+                    )}
                     disabled={preview.affectedCount === 0 || isBusy}
                     className={isRemovePreview ? sectionRedButtonClassName : sectionEmeraldButtonClassName}
                   >

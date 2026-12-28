@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { MerchantRenamePreview, MerchantUsageSummary, normalizeMerchantName } from '../../services/merchantService';
+import { useManagementPreview } from './useManagementPreview';
 import ManagementSearch from './ManagementSearch';
 import { CATEGORIES } from '../../constants';
 import { getCategoryMerchants, matchesListSearch } from '../../services/managementFilters';
@@ -61,9 +62,11 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
   const [selectedMerchantToRename, setSelectedMerchantToRename] = useState('');
   const [renamedMerchantInput, setRenamedMerchantInput] = useState('');
-  const [merchantRenamePreview, setMerchantRenamePreview] = useState<MerchantRenamePreview | null>(null);
-  const [isMerchantPreviewLoading, setIsMerchantPreviewLoading] = useState(false);
   const [isMerchantRenameSubmitting, setIsMerchantRenameSubmitting] = useState(false);
+  const { preview: merchantRenamePreview, loading, run, clear } = useManagementPreview<MerchantRenamePreview>(
+    merchantSummaries, isMerchantRenameSubmitting, selectedMerchantToRename, renamedMerchantInput, setStatus,
+  );
+  const isMerchantPreviewLoading = loading !== null;
   const [readAttempt, setReadAttempt] = useState(0);
   const [readError, setReadError] = useState(false);
   const [merchantTransactions, setMerchantTransactions] = useState<Transaction[]>([]);
@@ -99,19 +102,18 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     setVisibleMerchantCount(MERCHANT_PAGE_SIZE);
   }, [merchantSummaries]);
 
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!selectedMerchantToRename || isMerchantRenameSubmitting) return;
     const selectedMerchantKey = normalizeMerchantName(selectedMerchantToRename).toLocaleLowerCase();
-    const hasSelectedMerchant = merchantSummaries.some(({ merchant }) => (
+    const hasSelectedMerchant = filteredMerchantSummaries.some(({ merchant }) => (
       normalizeMerchantName(merchant).toLocaleLowerCase() === selectedMerchantKey
     ));
     if (!hasSelectedMerchant) {
       setSelectedMerchantToRename('');
       setRenamedMerchantInput('');
-      setMerchantRenamePreview(null);
       setMerchantTransactions([]);
     }
-  }, [isMerchantRenameSubmitting, merchantSummaries, selectedMerchantToRename]);
+  }, [isMerchantRenameSubmitting, filteredMerchantSummaries, selectedMerchantToRename]);
 
   useEffect(() => {
     setReadError(false);
@@ -155,8 +157,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
 
     setSelectedMerchantToRename(nextSelectedMerchant);
     setRenamedMerchantInput('');
-    setMerchantRenamePreview(null);
-    setIsMerchantPreviewLoading(false);
+    clear();
     setIsMerchantRenameSubmitting(false);
     if (!nextSelectedMerchant || willSwitchMerchant) {
       setMerchantTransactions([]);
@@ -181,38 +182,18 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
 
   const handleRenamedMerchantInputChange = (value: string) => {
     setRenamedMerchantInput(value);
-    setMerchantRenamePreview(null);
+    clear();
   };
 
-  const handlePreviewMerchantRename = async () => {
-    try {
-      setIsMerchantPreviewLoading(true);
-      setStatus({ type: 'idle', message: '' });
-      const preview = await onPreviewMerchantRename(selectedMerchantToRename, renamedMerchantInput);
-      setMerchantRenamePreview(preview);
-      if (preview.affectedCount === 0) {
-        setStatus({ type: 'warning', message: '預覽結果為 0 筆，無法執行更名' });
-      }
-    } catch (err: any) {
-      setMerchantRenamePreview(null);
-      setStatus({ type: 'error', message: err.message || '商家預覽失敗' });
-    } finally {
-      setIsMerchantPreviewLoading(false);
-    }
-  };
+  const readRenamePreview = () => onPreviewMerchantRename(selectedMerchantToRename, renamedMerchantInput);
 
-  const handleRenameMerchant = async () => {
-    if (!merchantRenamePreview || merchantRenamePreview.affectedCount === 0) {
-      setStatus({ type: 'warning', message: '請先預覽受影響筆數後再執行更名' });
-      return;
-    }
-
+  const handleRenameMerchant = async (verified: MerchantRenamePreview) => {
     try {
       setIsMerchantRenameSubmitting(true);
       setStatus({ type: 'idle', message: '' });
       const result = await onRenameMerchant(
-        merchantRenamePreview.oldMerchant,
-        merchantRenamePreview.newMerchant
+        verified.oldMerchant,
+        verified.newMerchant
       );
       await onDataChange();
       resetMerchantRenameState(result.newMerchant);
@@ -244,6 +225,9 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   if (showMerchantDetail) {
     if (isMerchantTransactionsLoading) return <p role="status">讀取商家交易中…</p>;
 
+    if (categoryId && !selectedMerchantToRename) {
+      return <p role="status" className={sectionPanelClassName}>此商家已不在篩選結果中，請返回商家管理重新選取。</p>;
+    }
     if (readError) return <p role="alert">讀取商家交易失敗，請返回商家管理重試。</p>;
     return (
       <MerchantDetailPage
@@ -345,7 +329,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                         setReadAttempt(value => value + 1);
                         return;
                       }
-                      setMerchantRenamePreview(null);
+                      clear();
                       onOpenMerchantDetail();
                     }}
                     disabled={isBusy || isMerchantTransactionsLoading}
@@ -373,7 +357,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
               <div className="grid grid-cols-1 gap-3">
                 <button
                   type="button"
-                  onClick={() => void handlePreviewMerchantRename()}
+                  onClick={() => void run('replacement', readRenamePreview)}
                   disabled={isPreviewDisabled}
                   className={sectionCyanButtonClassName}
                 >
@@ -402,7 +386,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                 <div className="grid grid-cols-1 gap-3">
                   <button
                     type="button"
-                    onClick={() => void handleRenameMerchant()}
+                    onClick={() => void run('confirm', readRenamePreview, handleRenameMerchant)}
                     disabled={merchantRenamePreview.affectedCount === 0 || isBusy}
                     className={sectionEmeraldButtonClassName}
                   >
