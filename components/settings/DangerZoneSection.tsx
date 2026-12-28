@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { Transaction } from '../../types';
 import { formatCurrencyAmount } from '../../constants';
 import { confirmAction } from '../../services/dialogService';
+import { checkResetWarning } from '../../services/resetWarning';
 import DeveloperToolsPanel from './DeveloperToolsPanel';
 import SettingsSection, {
   sectionCyanButtonClassName,
@@ -15,6 +16,7 @@ import { idleStatus, type SettingsStatus } from './settingsStatus';
 import { SettingsStatusCard } from './SettingsFeedbackCard';
 
 interface DangerZoneSectionProps {
+  onCountUnsyncedTransactions: () => Promise<number>;
   onResetLocalData: () => Promise<void>;
   onInsertExamples: () => Promise<number>;
   onPreviewDeleteExamples: () => Promise<Transaction[]>;
@@ -34,6 +36,7 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 const escapeHtml = (value: string): string => value.replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch] || ch);
 
 const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
+  onCountUnsyncedTransactions,
   onResetLocalData,
   onInsertExamples,
   onPreviewDeleteExamples,
@@ -43,15 +46,37 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
 
+  const [checkingReset, setCheckingReset] = useState(false);
+  const resetButton = React.useRef<HTMLButtonElement>(null);
+
   const handleResetLocalData = async () => {
-    const confirmed = await confirmAction({
-      title: '重置本機資料？',
-      text: '這會清除 Local Storage 與 IndexedDB 的所有資料，且無法復原。',
-      confirmButtonText: '重置',
-      cancelButtonText: '取消',
-      tone: 'danger',
-    });
-    if (!confirmed) return;
+    const isActive = () => resetButton.current !== null;
+    setCheckingReset(true);
+    setStatus(idleStatus);
+    try {
+      const result = await checkResetWarning(
+        onCountUnsyncedTransactions,
+        (text) => confirmAction({
+          title: '重置本機資料？',
+          isActive,
+          text,
+          confirmButtonText: '重置',
+          cancelButtonText: '取消',
+          tone: 'danger',
+        }),
+        isActive,
+      );
+      if (!isActive() || result === 'cancelled') return;
+      if (result === 'changed') {
+        setStatus({ type: 'warning', message: '未同步交易筆數已變更，已停止重置。請重新確認。' });
+        return;
+      }
+    } catch {
+      setStatus({ type: 'error', message: '無法確認未同步交易筆數，已停止重置。請稍後再試。' });
+      return;
+    } finally {
+      setCheckingReset(false);
+    }
     try {
       setStatus(idleStatus);
       await onResetLocalData();
@@ -154,9 +179,15 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
             <p className={sectionLabelClassName}>Reset Local Data</p>
             <p className="text-sm text-slate-300">清除 Local Storage 與 IndexedDB，並重新載入頁面。</p>
           </div>
-          <button type="button" onClick={() => void handleResetLocalData()} className={`${sectionRedButtonClassName} mt-auto w-full`}>
+          <button
+            ref={resetButton}
+            type="button"
+            disabled={checkingReset}
+            onClick={() => void handleResetLocalData()}
+            className={`${sectionRedButtonClassName} mt-auto w-full`}
+          >
             <Trash2 size={16} />
-            清除本機資料並重置
+            {checkingReset ? '正在確認未同步筆數…' : '清除本機資料並重置'}
           </button>
         </div>
 
@@ -168,11 +199,11 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
             </p>
           </div>
           <div className="mt-auto flex flex-col gap-2 sm:flex-row">
-            <button type="button" onClick={() => void handleInsertExamples()} className={`${sectionCyanButtonClassName} w-full`}>
+            <button type="button" disabled={checkingReset} onClick={() => void handleInsertExamples()} className={`${sectionCyanButtonClassName} w-full`}>
               <FlaskConical size={16} />
               插入範例資料
             </button>
-            <button type="button" onClick={() => void handleDeleteExamples()} className={`${sectionRedButtonClassName} w-full`}>
+            <button type="button" disabled={checkingReset} onClick={() => void handleDeleteExamples()} className={`${sectionRedButtonClassName} w-full`}>
               <Trash2 size={16} />
               刪除範例資料
             </button>

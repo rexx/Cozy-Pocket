@@ -439,6 +439,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'danger':
         return (
           <DangerZoneSection
+            onCountUnsyncedTransactions={() => db.transactions.filter(tx => tx.syncStatus !== 'synced').count()}
             onResetLocalData={resetLocalData}
             onInsertExamples={onInsertExamples}
             onPreviewDeleteExamples={onPreviewDeleteExamples}
