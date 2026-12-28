@@ -110,6 +110,7 @@ this.version(2).stores({
 ## 6. 核心邏輯說明
 
 ### 6.1 CSV 處理
+*   匯入預覽會列出格式不符的起始行號與原因。有任一拒收列即停用覆寫，仍可附加有效列，同 ID 仍須確認。全數拒收時不可匯入。覆寫清除與寫入共用一筆 IndexedDB 交易。
 *   CSV 處理集中在 `services/csvService.ts`。純字串層為 `CSV_HEADERS`（匯入與匯出共用的欄位順序）、`splitCSVIntoRows` 與 `parseCSVLine`，自定義的切列與切欄邏輯能正確處理包含換行符號（Newline）或逗號（Comma）且被引號包裹的 CSV 欄位，確保備份完整性。
 *   同一個 service 另外持有 `parseTransactionsFromCSV`（row → `Transaction` 映射、欄位轉型與 fallback、無效列過濾、檔案內重複 ID 計數）、`buildTransactionsCSV`（匯出字串組裝與每格引號跳脫）與 `downloadCSV`（UTF-8 BOM、`text/csv;charset=utf-8;` 的 Blob 下載），`ImportPreview` 型別也定義在此。
 *   `csvService` 不碰 IndexedDB；比對匯入 ID 與既有資料（`bulkGet`）以及匯入寫入仍由 `SettingsPage` container 處理。

@@ -70,9 +70,19 @@
 - 同時提示 sync 設定（GAS URL / token）也會被清除，救回資料前需重新設定同步。
 - 不改 `resetLocalData` 本體行為，只強化防線資訊量。自動先匯出 CSV 的方案先不做（多一步網路無關的檔案下載在 iPhone PWA 上體驗待驗證），列為候選後續。
 
-### Step 5 — 程式層：CSV 匯入驗證對齊 pull
+### Step 5 — 程式層：CSV 匯入驗證對齊 pull（待驗收）
 
-- `parseTransactionsFromCSV`（`services/csvService.ts`）目前只驗 `!isNaN(amount) && !isNaN(timestamp)`；比照 `normalizePullItem`（`cloudSyncService.ts`）的驗證強度：type 必須是 支出/收入、categoryId 非空、paymentMethod 非空，並將 `parseInt('')` 產生的 NaN `updatedAt` / `version` 正規化為 undefined 或 0。
+在 `worktrees/csv-protection` 以合成檔驗證。任一列拒收即禁止覆寫，附加只寫有效列。確認前列出略過與重複 ID，寫入前再檢查新增衝突。清除與寫入共用交易，失敗即回滾，提交成功才嘗試同步。
+
+執行 `npm test` 及以下離線預檢。跨行後第 4–7 行應拒收，保留 4 列，僅 f 重複。瀏覽器另驗證取消、快速連點與第二筆寫入失敗。
+
+```bash
+set -o pipefail
+./node_modules/.bin/esbuild scripts/check-csv-preflight.mjs --bundle --platform=node --format=esm --packages=external | node --input-type=module
+```
+
+
+- `parseTransactionsFromCSV`（`services/csvService.ts`）原先只驗 `!isNaN(amount) && !isNaN(timestamp)`；比照 `normalizePullItem`（`cloudSyncService.ts`）的驗證強度：type 必須是 支出/收入、categoryId 非空、paymentMethod 非空，並將 `parseInt('')` 產生的 NaN `updatedAt` / `version` 正規化為 undefined 或 0。
 - 被拒收的列不進 DB，於匯入預覽回報「略過 N 筆格式不符（行號清單）」。
 - 驗證邏輯放進 `services/csvService.ts`：`SettingsPage` 的拆解已完成，CSV 解析與 row → `Transaction` 映射都在該 service 裡，container 只保留 db 讀寫（見 [`settings-page-decomposition.md`](../completed-references/settings-page-decomposition.md)）。
 

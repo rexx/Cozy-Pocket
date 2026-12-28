@@ -223,25 +223,37 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     const text = await file.text();
     const { uniqueIds, ...parsed } = parseTransactionsFromCSV(text);
     const existing = await db.transactions.bulkGet(uniqueIds);
-    return { ...parsed, duplicateWithExistingCount: existing.filter(Boolean).length };
+    const existingIds = uniqueIds.filter((_, index) => existing[index]);
+    return { ...parsed, existingIds, duplicateWithExistingCount: existingIds.length };
   };
 
   const commitImport = async (
-    transactions: Transaction[],
+    preview: ImportPreview,
     mode: 'overwrite' | 'append'
   ): Promise<ImportCommitResult> => {
-    let overwrittenCount = 0;
-    if (mode === 'append') {
-      const incomingIds = Array.from(new Set(transactions.map((tx) => tx.id)));
-      const existing = await db.transactions.bulkGet(incomingIds);
-      overwrittenCount = existing.filter(Boolean).length;
+    const { transactions, invalidRows } = preview;
+    if (!transactions.length || (mode === 'overwrite' && invalidRows > 0)) {
+      throw new Error('請修正 CSV 後再匯入');
     }
-
-    if (mode === 'overwrite') await db.transactions.clear();
-    await db.transactions.bulkPut(transactions);
+    await db.transaction('rw', db.transactions, async () => {
+      if (mode === 'append') {
+        const ids = Array.from(new Set(transactions.map(tx => tx.id)));
+        const existing = await db.transactions.bulkGet(ids);
+        const confirmed = new Set(preview.existingIds);
+        if (existing.some(tx => tx && !confirmed.has(tx.id))) {
+          throw new Error('既有資料已變更，請重新選擇 CSV 確認重複 ID');
+        }
+      }
+      if (mode === 'overwrite') await db.transactions.clear();
+      await db.transactions.bulkPut(transactions);
+    });
     onDataChange();
-    const syncResult = await onTriggerSync('匯入後立即同步');
-    return { ...syncResult, overwrittenCount };
+    try {
+      return await onTriggerSync('匯入後立即同步');
+    } catch {
+      // The local transaction has already committed. Do not invite a retry.
+      return { total: 0, failed: 0, skippedOffline: false, syncError: true };
+    }
   };
 
   const resetLocalData = async (): Promise<void> => {
