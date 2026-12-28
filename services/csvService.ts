@@ -9,7 +9,7 @@ import { formatReadableDateTime, toEpochSeconds } from '../time';
 export const CSV_HEADERS = ["id", "type", "amount", "currency", "categoryId", "subCategoryId", "name", "merchant", "note", "timestamp", "readableDateTime", "paymentMethod", "tags", "updatedAt", "version"];
 
 // What the import flow shows the user before committing. Everything except
-// existing IDs and their count comes straight out of parseTransactionsFromCSV.
+// the local snapshot and duplicate count comes straight out of parseTransactionsFromCSV.
 export interface ImportPreview {
   transactions: Transaction[];
   totalRows: number;
@@ -17,7 +17,7 @@ export interface ImportPreview {
   invalidRows: number;
   rejected: { rowNumber: number; reason: string }[];
   duplicateWithExistingCount: number;
-  existingIds: string[];
+  snapshot: ReadonlyMap<string, Transaction>;
   duplicateInFileCount: number;
 }
 
@@ -110,6 +110,7 @@ export const parseTransactionsFromCSV = (text: string): ParsedTransactionsCSV =>
     if (values.length !== headers.length) reasons.push('欄位數量不符');
     if (!validRow.test(line)) reasons.push('引號位置錯誤');
     if (!raw.id?.trim()) reasons.push('缺少 ID');
+    else if (raw.id !== raw.id.trim()) reasons.push('ID 首尾不可含空白');
     if (raw.type !== '支出' && raw.type !== '收入') reasons.push('交易類型錯誤');
     if (!raw.categoryId?.trim()) reasons.push('缺少類別');
     if (!raw.paymentMethod?.trim()) reasons.push('缺少付款方式');

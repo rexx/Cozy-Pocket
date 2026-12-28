@@ -19,7 +19,8 @@ import { SUPPORTED_CURRENCIES, getEnabledCurrencies, getPreferredCurrency } from
 import PageHeader from './PageHeader';
 import { TagReplacementPreview, TagUsageSummary } from '../services/tagService';
 import { MerchantRenamePreview, MerchantUsageSummary } from '../services/merchantService';
-import { buildTransactionsCSV, downloadCSV, parseTransactionsFromCSV, type ImportPreview } from '../services/csvService';
+import { previewImport, commitCsvImport } from '../services/csvImportService';
+import { buildTransactionsCSV, downloadCSV, type ImportPreview } from '../services/csvService';
 import PreferencesSection from './settings/PreferencesSection';
 import AiSection from './settings/AiSection';
 import SyncSection from './settings/SyncSection';
@@ -219,34 +220,13 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     downloadCSV(buildTransactionsCSV(transactions), fileName);
   };
 
-  const parseImportFile = async (file: File): Promise<ImportPreview> => {
-    const text = await file.text();
-    const { uniqueIds, ...parsed } = parseTransactionsFromCSV(text);
-    const existing = await db.transactions.bulkGet(uniqueIds);
-    const existingIds = uniqueIds.filter((_, index) => existing[index]);
-    return { ...parsed, existingIds, duplicateWithExistingCount: existingIds.length };
-  };
+  const parseImportFile = async (file: File) => previewImport(await file.text());
 
-  const commitImport = async (
+  const commitImport = (
     preview: ImportPreview,
-    mode: 'overwrite' | 'append'
-  ): Promise<ImportCommitResult> => {
-    const { transactions, invalidRows } = preview;
-    if (!transactions.length || (mode === 'overwrite' && invalidRows > 0)) {
-      throw new Error('請修正 CSV 後再匯入');
-    }
-    await db.transaction('rw', db.transactions, async () => {
-      if (mode === 'append') {
-        const ids = Array.from(new Set(transactions.map(tx => tx.id)));
-        const existing = await db.transactions.bulkGet(ids);
-        const confirmed = new Set(preview.existingIds);
-        if (existing.some(tx => tx && !confirmed.has(tx.id))) {
-          throw new Error('既有資料已變更，請重新選擇 CSV 確認重複 ID');
-        }
-      }
-      if (mode === 'overwrite') await db.transactions.clear();
-      await db.transactions.bulkPut(transactions);
-    });
+    mode: 'overwrite' | 'append',
+    signal: AbortSignal,
+  ): Promise<ImportCommitResult> => commitCsvImport(preview, mode, signal, async () => {
     onDataChange();
     try {
       return await onTriggerSync('匯入後立即同步');
@@ -254,7 +234,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       // The local transaction has already committed. Do not invite a retry.
       return { total: 0, failed: 0, skippedOffline: false, syncError: true };
     }
-  };
+  });
 
   const resetLocalData = async (): Promise<void> => {
     localStorage.clear();

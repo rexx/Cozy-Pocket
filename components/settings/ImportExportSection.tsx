@@ -58,7 +58,7 @@ const formatBackupTimestamp = (isoValue: string): string => {
 interface ImportExportSectionProps {
   onExportToCsv: () => Promise<void>;
   onParseImportFile: (file: File) => Promise<ImportPreview>;
-  onCommitImport: (preview: ImportPreview, mode: 'overwrite' | 'append') => Promise<ImportCommitResult>;
+  onCommitImport: (preview: ImportPreview, mode: 'overwrite' | 'append', signal: AbortSignal) => Promise<ImportCommitResult>;
   onOpenSyncProgress: () => void;
   onNotify: (message: string) => void;
 }
@@ -74,19 +74,28 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
   const settingsFileInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
   const [selectedImportFileName, setSelectedImportFileName] = useState('');
-  const importLock = useRef(false);
+  const importLock = useRef<AbortController | null>(null);
+  React.useLayoutEffect(() => () => importLock.current?.abort(), []);
   const [importBusy, setImportBusy] = useState(false);
-  const withImportLock = async (action: () => Promise<void>) => {
+  const withImportLock = async (action: (signal: AbortSignal) => Promise<void>, replace = false) => {
+    if (replace) {
+      importLock.current?.abort();
+      importLock.current = null;
+    }
     if (importLock.current) return;
-    importLock.current = true;
+    const controller = new AbortController();
+    importLock.current = controller;
     setImportBusy(true);
     try {
-      await action();
+      await action(controller.signal);
     } catch (error) {
+      if (controller.signal.aborted) return;
       setStatus({ type: 'error', message: `匯入失敗: ${error instanceof Error ? error.message : String(error)}` });
     } finally {
-      importLock.current = false;
-      setImportBusy(false);
+      if (!controller.signal.aborted) {
+        importLock.current = null;
+        setImportBusy(false);
+      }
     }
   };
   const [isParsingImportFile, setIsParsingImportFile] = useState(false);
@@ -196,17 +205,18 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
     }
   };
 
-  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>, signal: AbortSignal) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     setStatus(idleStatus);
     setImportPreview(null);
     setSelectedImportFileName(file?.name || '');
+    setIsParsingImportFile(Boolean(file));
     if (!file) return;
 
     try {
-      setIsParsingImportFile(true);
       const preview = await onParseImportFile(file);
+      if (signal.aborted) return;
       setImportPreview(preview);
       if (preview.validRows === 0) {
         setStatus({ type: 'warning', message: '預覽完成，但找不到可匯入的有效交易紀錄' });
@@ -214,13 +224,14 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         setStatus(idleStatus);
       }
     } catch (err: any) {
+      if (signal.aborted) return;
       setStatus({ type: 'error', message: `檔案預覽失敗: ${err.message}` });
     } finally {
-      setIsParsingImportFile(false);
+      if (!signal.aborted) setIsParsingImportFile(false);
     }
   };
 
-  const handleImportFromPreview = async (mode: 'overwrite' | 'append') => {
+  const handleImportFromPreview = async (mode: 'overwrite' | 'append', signal: AbortSignal) => {
     if (!importPreview || importPreview.validRows === 0) {
       setStatus({ type: 'warning', message: '請先選擇可匯入的 CSV 檔案並完成預覽' });
       return;
@@ -235,7 +246,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         cancelButtonText: '取消',
         tone: 'danger',
       });
-      if (!firstConfirm) return;
+      if (signal.aborted || !firstConfirm) return;
       const secondConfirm = await confirmAction({
         title: '再次確認覆蓋匯入',
         text: '此操作會先清空現有資料，且無法復原。確定要「完全覆蓋」嗎？',
@@ -243,7 +254,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         cancelButtonText: '取消',
         tone: 'danger',
       });
-      if (!secondConfirm) return;
+      if (signal.aborted || !secondConfirm) return;
     }
 
     const hasDuplicateOverwriteRisk = (
@@ -257,7 +268,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         confirmButtonText: '仍要匯入',
         cancelButtonText: '取消',
       });
-      if (!duplicateConfirm) return;
+      if (signal.aborted || !duplicateConfirm) return;
     }
     const { validRows, invalidRows, duplicateInFileCount, duplicateWithExistingCount } = importPreview;
     const details = [
@@ -273,9 +284,10 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       cancelButtonText: '取消',
       tone: mode === 'overwrite' ? 'danger' : 'default',
     });
-    if (!finalConfirm) return;
+    if (signal.aborted || !finalConfirm) return;
 
-    const result = await onCommitImport(importPreview, mode);
+    const result = await onCommitImport(importPreview, mode, signal);
+    if (signal.aborted) return;
     setImportPreview(null);
     setSelectedImportFileName('');
     if (result.syncError) {
@@ -312,7 +324,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
             <p className="text-sm text-slate-300">選擇備份檔，先看預覽再決定如何匯入。</p>
           </div>
 
-          <input ref={fileInputRef} type="file" accept=".csv" className="hidden" onChange={(e) => void withImportLock(() => handleImportFileChange(e))} />
+          <input ref={fileInputRef} type="file" accept=".csv" className="hidden" onChange={(e) => void withImportLock(signal => handleImportFileChange(e, signal), true)} />
           <button
             type="button"
             disabled={importBusy}
@@ -353,7 +365,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
               <button
                 type="button"
                 disabled={importBusy}
-                onClick={() => void withImportLock(() => handleImportFromPreview('append'))}
+                onClick={() => void withImportLock(signal => handleImportFromPreview('append', signal))}
                 className={sectionSecondaryButtonClassName}
               >
                 <Upload size={16} />
@@ -362,7 +374,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
               <button
                 type="button"
                 disabled={importBusy || importPreview.invalidRows > 0}
-                onClick={() => void withImportLock(() => handleImportFromPreview('overwrite'))}
+                onClick={() => void withImportLock(signal => handleImportFromPreview('overwrite', signal))}
                 className={sectionSecondaryButtonClassName}
               >
                 <Upload size={16} />

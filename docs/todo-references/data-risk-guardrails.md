@@ -10,7 +10,7 @@
 
 - ✅ **Step 1（AGENTS.md 紅區清單）** — commit `ff57658`。
 - ✅ **Step 2（同步 payload 型別上鎖）** — commit `ff57658`。實作與原計劃唯一差異：`SyncPayloadItem` 用 `type` alias 而非 `interface`——interface 不能賦值給 `prepareMockPullFixture` 回傳的 `Record<string, unknown>`（TypeScript issue #15300），封閉物件型別的 `type` alias 則可，且明確回傳型別註記照樣對 `toPayloadItem` 物件字面量做 excess-property 檢查。已驗證：暫加 `syncStatus` 欄位時 tsc 報 `TS2353`。
-- ⬜ **Steps 3–5** 待辦（GAS 欄位索引派生、重置確認顯示未同步筆數、CSV 匯入驗證對齊）。
+- ⬜ **Steps 3–4** 待辦（GAS 欄位索引派生、重置確認顯示未同步筆數）。Step 5 CSV 匯入防護待驗收。
 - 🟡 **Step 6** 已加入 Vitest 與 CI，待驗收。
 
 ## 風險分區結論（本計劃的依據）
@@ -72,7 +72,7 @@
 
 ### Step 5 — 程式層：CSV 匯入驗證對齊 pull（待驗收）
 
-在 `worktrees/csv-protection` 以合成檔驗證。任一列拒收即禁止覆寫，附加只寫有效列。確認前列出略過與重複 ID，寫入前再檢查新增衝突。清除與寫入共用交易，失敗即回滾，提交成功才嘗試同步。
+在 `worktrees/csv-protection` 以合成檔驗證。任一列拒收即禁止覆寫，附加只寫有效列。確認前列出略過與重複 ID，同一寫入交易內核對預覽快照，附加檢查涉及的 ID，覆寫檢查完整集合。清除與寫入共用交易，失敗即回滾，提交成功才嘗試同步。
 
 執行 `npm test` 及以下離線預檢。跨行後第 4–7 行應拒收，保留 4 列，僅 f 重複。瀏覽器另驗證取消、快速連點與第二筆寫入失敗。
 
@@ -84,7 +84,7 @@ set -o pipefail
 
 - `parseTransactionsFromCSV`（`services/csvService.ts`）原先只驗 `!isNaN(amount) && !isNaN(timestamp)`；比照 `normalizePullItem`（`cloudSyncService.ts`）的驗證強度：type 必須是 支出/收入、categoryId 非空、paymentMethod 非空，並將 `parseInt('')` 產生的 NaN `updatedAt` / `version` 正規化為 undefined 或 0。
 - 被拒收的列不進 DB，於匯入預覽回報「略過 N 筆格式不符（行號清單）」。
-- 驗證邏輯放進 `services/csvService.ts`：`SettingsPage` 的拆解已完成，CSV 解析與 row → `Transaction` 映射都在該 service 裡，container 只保留 db 讀寫（見 [`settings-page-decomposition.md`](../completed-references/settings-page-decomposition.md)）。
+- 驗證邏輯放進 `services/csvService.ts`：`SettingsPage` 的拆解已完成，CSV 解析與 row → `Transaction` 映射都在該 service 裡，匯入的 db 讀寫交給 `csvImportService`（見 [`settings-page-decomposition.md`](../completed-references/settings-page-decomposition.md)）。
 
 ### Step 6 — 測試層：紅區純函式最小單元測試
 
@@ -126,15 +126,7 @@ export type SyncPayloadItem = {
 
 （欄位的空字串預設以現行 `toPayloadItem` 實際輸出為準；Step 2 實作已逐欄對照確認，未改變輸出內容。）
 
-CSV 匯入驗證函式簽名（暫置 `SettingsPage.tsx`，將來隨 decomposition 移入 csvService）：
-
-```ts
-interface ImportRowValidationResult {
-  valid: Transaction[];
-  rejected: { rowNumber: number; reason: string }[];
-}
-const validateImportRows = (rows: Transaction[]): ImportRowValidationResult => { ... };
-```
+CSV 匯入由 `previewImport` 建立 `ImportPreview`，包含拒收原因與本機交易快照。`commitCsvImport` 接受 `AbortSignal`，離頁或換檔時取消未提交交易。`tests/csvImport.test.mjs` 使用 fake-indexeddb 驗證交易與同步順序。
 
 ## UI 細節
 
