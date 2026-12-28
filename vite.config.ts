@@ -32,7 +32,7 @@ export default defineConfig({
       name: 'channel-installation',
       transformIndexHtml(html) {
         return html.replaceAll('Cozy Pocket', title).replace('<head>', `<head>
-    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'; script-src 'self'">`);
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self'${channel === 'staging' ? ' https://script.google.com https://script.googleusercontent.com' : ''}; script-src 'self'">`);
       },
       // Vite copies public/ before writeBundle. Workbox hashes it at closeBundle.
       writeBundle({ dir }) {

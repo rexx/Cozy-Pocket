@@ -1,4 +1,4 @@
-import { storageKey } from './channel';
+import { channel, storageKey } from './channel';
 import { db, type AppSetting } from './db';
 import { type CalendarViewMode, type PaymentMethodDisplayMode } from './types';
 
@@ -30,7 +30,7 @@ export const getPaymentMethodDisplayMode = (value: unknown): PaymentMethodDispla
 );
 
 export const getGeminiApiKey = (value: unknown): string => (
-  typeof value === 'string' ? value.trim() : ''
+  !channel && typeof value === 'string' ? value.trim() : ''
 );
 
 // Only an explicit stored `false` hides the arrows; anything else (unset,

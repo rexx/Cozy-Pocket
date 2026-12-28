@@ -10,9 +10,9 @@ on:
       action:
         type: choice
         required: true
-        options: [preview, staging, production, bootstrap, remove, recover]
+        options: [preview, staging, production, bootstrap, remove, recover, rollback]
       value:
-        description: PR number, full main SHA for production/bootstrap, failed run ID for recover, empty for staging
+        description: PR number, full main SHA for production/bootstrap, failed run ID for recover or rollback, empty for staging
         type: string
 
 permissions: {}
@@ -27,7 +27,7 @@ env:
 jobs:
   resolve:
     if: >-
-      github.repository == 'rexx/Cozy-Pocket' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' && github.repository == 'rexx/Cozy-Pocket' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - id: source
@@ -49,7 +49,7 @@ jobs:
 
   build:
     needs: resolve
-    if: github.event_name != 'pull_request_target' && inputs.action != 'remove' && inputs.action != 'recover'
+    if: github.event_name != 'pull_request_target' && inputs.action != 'remove' && inputs.action != 'recover' && inputs.action != 'rollback'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -79,7 +79,7 @@ jobs:
   compose:
     needs: [resolve, build]
     if: >-
-      !cancelled() && needs.resolve.result == 'success' &&
+      !cancelled() && github.run_attempt == '1' && needs.resolve.result == 'success' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
@@ -89,10 +89,11 @@ jobs:
     outputs:
       artifact: ${{ steps.name.outputs.artifact }}
       revision: ${{ steps.publish.outputs.revision }}
+      live: ${{ steps.publish.outputs.live }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
@@ -119,17 +120,27 @@ jobs:
 
   deploy:
     needs: compose
-    if: "!cancelled() && needs.compose.result == 'success'"
+    if: "!cancelled() && github.run_attempt == '1' && needs.compose.result == 'success'"
     runs-on: ubuntu-latest
     environment: github-pages
     permissions:
+      contents: read
+      pull-requests: read
       pages: write
       id-token: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Reject superseded artifacts on job retries
         env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE: ${{ needs.compose.outputs.live }}
           REVISION: ${{ needs.compose.outputs.revision }}
         run: |
+          read -ra live <<< "$LIVE"
+          bash scripts/pages/check-live.sh "${live[@]}"
           head=$(git ls-remote https://github.com/rexx/Cozy-Pocket.git refs/heads/pages-state | cut -f1)
           [[ -n "$REVISION" && "$REVISION" == "$head" ]]
       - uses: actions/deploy-pages@v5

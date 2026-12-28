@@ -4,9 +4,9 @@ set -euo pipefail
 # Only run from the trusted main checkout. Never interpolate dispatch input into shell.
 sha=$GITHUB_SHA
 case "$ACTION" in
-  recover) [[ "$VALUE" =~ ^[0-9]+$ ]]; channel="" ;;
+  recover|rollback) [[ "$VALUE" =~ ^[0-9]+$ ]]; channel="" ;;
   staging)
-    [[ -z "$VALUE" && "$sha" == "$(git rev-parse origin/main)" ]]
+    [[ -z "$VALUE" && "$sha" == "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" ]]
     channel=staging ;;
   preview|remove)
     [[ "$VALUE" =~ ^[1-9][0-9]{0,8}$ ]]
@@ -21,7 +21,7 @@ case "$ACTION" in
     channel=pr-$VALUE ;;
   production|bootstrap)
     [[ "$VALUE" =~ ^[a-f0-9]{40}$ ]]
-    git rev-list --first-parent origin/main | grep -Fx "$VALUE" >/dev/null
+    git rev-list --first-parent "$GITHUB_SHA" | grep -Fx "$VALUE" >/dev/null
     sha=$VALUE
     channel='' ;;
   *) exit 1 ;;

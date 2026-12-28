@@ -1,4 +1,4 @@
-import { storageKey } from '../channel';
+import { storageKey, preview, staging, mockConfig, readTestSheet, testSheetKey } from '../channel';
 import { db } from '../db';
 import {
   PullReport,
@@ -167,6 +167,8 @@ const updateUploadStatus = async (
 };
 
 const getSyncConfig = async (): Promise<SyncConfig | null> => {
+  if (preview) return mockConfig;
+  if (staging) return readTestSheet((await db.settings.get(testSheetKey))?.value);
   const [apiUrlSetting, tokenSetting] = await Promise.all([
     db.settings.get('syncApiUrl'),
     db.settings.get('syncToken'),
