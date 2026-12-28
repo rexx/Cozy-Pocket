@@ -31,6 +31,8 @@
 
 ## 資料安全與 Guardrail
 
+- 🟡 驗收延遲上傳回覆不會標記後續編輯為已同步。（計劃：[sync-upload-ack.md](docs/todo-references/sync-upload-ack.md)）
+
 - 🟡 建立資料風險分區 guardrail（Step 1–2 已完成：AGENTS.md 紅區清單、同步 payload 型別上鎖；Step 3–4 待辦：GAS 欄位索引派生、重置確認顯示未同步筆數）。Step 3 離線欄位預檢待驗收，正式索引派生尚未實作。Step 5 已加入 CSV 拒收預覽、覆寫保護與交易回滾，待驗收。Step 6 已加入 Vitest 與 CI，待驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 
 ## Bundle / Chunk 優化待辦
