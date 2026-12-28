@@ -1,4 +1,5 @@
-import { endOfMonth, endOfYear, startOfMonth, subMonths } from 'date-fns';
+import { CATEGORIES } from '../constants';
+import { format, endOfMonth, endOfYear, startOfMonth, subMonths } from 'date-fns';
 import { Transaction, TransactionType } from '../types';
 import { toEpochMillis, toEpochSeconds } from '../time';
 import { extractTransactionTags, normalizeTag } from './tagService';
@@ -299,4 +300,33 @@ export const filterTransactionsByTags = (transactions: Transaction[], tags: stri
     const transactionTags = new Set(extractTransactionTags(tx));
     return normalizedTags.every((tag) => transactionTags.has(tag));
   });
+};
+
+const ranked = (counts: Map<string, number>) => Array.from(counts)
+  .sort(([a, left], [b, right]) => right - left || a.localeCompare(b, 'zh-Hant'));
+
+// getTransactionsByMerchant already returns the newest transactions first.
+export const summarizeMerchant = (transactions: Transaction[]) => {
+  const months = new Map<string, Transaction[]>();
+  const categories = new Map<string, number>();
+  const payments = new Map<string, number>();
+  for (const tx of transactions) {
+    const month = format(toEpochMillis(tx.timestamp), 'yyyy-MM');
+    if (months.size < 6 || months.has(month)) {
+      const monthly = months.get(month) ?? [];
+      monthly.push(tx);
+      months.set(month, monthly);
+    }
+    const category = CATEGORIES.find(item => item.id === tx.categoryId)?.name ?? '未分類';
+    const payment = (tx.paymentMethod ?? '').trim() || '未指定';
+    categories.set(category, (categories.get(category) ?? 0) + 1);
+    payments.set(payment, (payments.get(payment) ?? 0) + 1);
+  }
+  return {
+    totals: getStatsByCurrency(transactions),
+    months: Array.from(months, ([month, items]) => ({ month, totals: getStatsByCurrency(items) })),
+    categories: ranked(categories),
+    payments: ranked(payments),
+    recent: transactions.slice(0, 10),
+  };
 };

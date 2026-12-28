@@ -34,6 +34,8 @@ import { GEMINI_API_KEY_SETTING_KEY, PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY, HO
 export type SettingsSectionPage = keyof typeof SETTINGS_SECTION_COPY;
 
 interface SettingsPageProps {
+  showMerchantDetail: boolean;
+  onOpenMerchantDetail: () => void;
   section?: SettingsSectionPage | null;
   onClose: () => void;
   onCloseSection: () => void;
@@ -88,6 +90,8 @@ interface SettingsOverviewItem {
 }
 
 const SettingsPage: React.FC<SettingsPageProps> = ({
+  showMerchantDetail,
+  onOpenMerchantDetail,
   section = null,
   onClose,
   onCloseSection,
@@ -240,6 +244,14 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     localStorage.clear();
     await db.delete();
   };
+
+  const scrollArea = React.useRef<HTMLDivElement>(null);
+  const merchantScroll = React.useRef(0);
+  React.useLayoutEffect(() => {
+    if (section !== 'merchant') return;
+    scrollArea.current?.scrollTo(0, showMerchantDetail ? 0 : merchantScroll.current);
+    if (!showMerchantDetail) merchantScroll.current = 0;
+  }, [section, showMerchantDetail]);
 
   const pageTitle = section ? SETTINGS_SECTION_COPY[section].title : '資料與設定';
   const pageBackgroundStyle: React.CSSProperties = {
@@ -398,6 +410,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'merchant':
         return (
           <MerchantManagementSection
+            showMerchantDetail={showMerchantDetail}
+            onOpenMerchantDetail={() => {
+              merchantScroll.current = scrollArea.current?.scrollTop ?? 0;
+              onOpenMerchantDetail();
+            }}
             merchantSummaries={merchantSummaries}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onPreviewMerchantRename={onPreviewMerchantRename}
@@ -440,18 +457,19 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="flex h-full w-full flex-col bg-[#1a1c2c] select-none overflow-hidden text-slate-200">
       <div className="flex-none">
         <PageHeader
-          title={pageTitle}
+          title={showMerchantDetail ? '商家詳情' : pageTitle}
           leftAction={<ArrowLeft size={26} />}
           onLeftAction={section ? onCloseSection : onClose}
         />
       </div>
 
       <div
+        ref={scrollArea}
         className="flex-1 overflow-y-auto px-4 pt-6 sm:px-6 sm:pt-8 no-scrollbar"
         style={pageBackgroundStyle}
       >
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
-          {section && (
+          {section && !showMerchantDetail && (
             <p className="mx-auto max-w-3xl text-center text-sm font-semibold leading-relaxed text-slate-400">
               {SETTINGS_SECTION_COPY[section].description}
             </p>

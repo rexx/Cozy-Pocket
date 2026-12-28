@@ -88,7 +88,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
   const syncStatus = transaction.syncStatus || 'pending';
   const syncStatusUi = SYNC_STATUS_UI[syncStatus];
   const paymentMethodIcon = paymentMethodDisplayMode === 'icon'
-    ? getPaymentMethodIcon(transaction.paymentMethod)
+    ? getPaymentMethodIcon(transaction.paymentMethod ?? '')
     : null;
   const PaymentMethodIcon = paymentMethodIcon;
 

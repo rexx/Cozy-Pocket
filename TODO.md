@@ -23,13 +23,15 @@
 ## Tag、商家與資料維護
 
 - 🟡 評估是否將商家管理改為進頁後直接查 IndexedDB，而不是依賴 App 全量載入的 `transactions` state。三組量測建議保留現有資料來源，待驗收。（計劃：[merchant-management-indexeddb-source.md](docs/todo-references/merchant-management-indexeddb-source.md)）
-- 🟡 新增商家詳情頁，從商家管理進入後查看該商家的消費趨勢、常用類別、付款方式分布與最近交易。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
+- 🟡 新增商家詳情頁，從商家管理進入後查看該商家的消費趨勢、常用類別、付款方式分布與最近交易。待驗收多幣別及離線編輯返回。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
 
 ## 外觀與 App icon
 
 - 🟢 App icon 維持現行「口袋裡有錢幣」。「錢幣騎在袋口上」的所有變體實機都拿不到 Liquid Glass（錢幣突出輪廓、袋口斷開、縫線改貼底部弧線各自都足以失效）；字母 `C` 那一案通過但要放棄口袋這個視覺資產。（紀錄：[app-icon-redesign-candidates.md](docs/todo-references/app-icon-redesign-candidates.md)）
 
 ## 資料安全與 Guardrail
+
+- 🟡 驗收延遲上傳回覆不會標記後續編輯為已同步。（計劃：[sync-upload-ack.md](docs/todo-references/sync-upload-ack.md)）
 
 - 🟡 建立資料風險分區 guardrail（Step 1–2 已完成：AGENTS.md 紅區清單、同步 payload 型別上鎖）。Step 3 離線欄位預檢待驗收，正式索引派生尚未實作。Step 4 重置確認顯示未同步筆數待驗收。Step 5 已加入 CSV 拒收預覽、覆寫保護與交易回滾，待驗收。Step 6 已加入 Vitest 與 CI，待驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 

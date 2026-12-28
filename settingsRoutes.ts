@@ -10,6 +10,7 @@ export type AppView =
   | 'settings-sync'
   | 'settings-tags'
   | 'settings-merchant'
+  | 'settings-merchant-detail'
   | 'settings-import-export'
   | 'settings-danger'
   | 'sync'
@@ -31,6 +32,7 @@ const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> =
   'settings-sync': 'sync',
   'settings-tags': 'tags',
   'settings-merchant': 'merchant',
+  'settings-merchant-detail': 'merchant',
   'settings-import-export': 'import-export',
   'settings-danger': 'danger',
 };
