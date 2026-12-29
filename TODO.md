@@ -2,7 +2,7 @@
 
 狀態標記：🔴 高優先 / 🟡 規劃中或待收尾 / 🟢 已評估暫緩。下列分區區分尚未實作、已開 PR、已合併待驗收或發布；不要把已合併的功能再當成新開發工作。完成驗收且正式發布的項目依專案文件規範移到 [CHANGELOG.md](CHANGELOG.md)，對應計劃文件同步歸檔。
 
-截至 2026-12-29：Prod `91023fc`、Staging `20144bb`。PR 與部署狀態以 GitHub 的最新狀態為準；CI 通過不等同實機驗收。
+最近核對的 Prod 與 Staging 版本均為 `2be7f30`。PR 與部署狀態以 GitHub 的最新狀態為準；CI 通過不等同實機驗收。
 
 ## 尚未實作／待規劃
 
@@ -16,12 +16,11 @@
 
 - 🔴 [#11 非首頁頁面與交易表單 Lazy Loading](https://github.com/rexx/Cozy-Pocket/pull/11)：已完成載入策略及首屏／預快取量測，待整合最新 main、實機離線啟動和更新驗收。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)、[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
 - 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。待整合最新 main；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
-- 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已有 Preview，待 #18 合併後整合及驗收。
+- 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已整合 #18，待複審及驗收。整合前的 Preview 未包含本次更新。（計劃：[tag-detail-page.md](docs/todo-references/tag-detail-page.md)）
 - 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；最新修正 CI 通過，待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
 
 ## 已合併（待驗收或發布，不重做）
 
-- 🟡 [#18 商家大分類篩選、商家與 Tag 收合搜尋及編輯互動](https://github.com/rexx/Cozy-Pocket/pull/18)：Preview 已驗收，合併後待正式發布。（計劃：[management-filters.md](docs/todo-references/management-filters.md)）
 ### 通知與互動體驗
 
 - 🟡 #1、#7 全域 Toast 長訊息、顯示時間及進出動畫已實作並部署；保留長短文案及連續觸發的驗收紀錄。（計劃：[toast-resilience.md](docs/todo-references/toast-resilience.md)）
@@ -29,12 +28,11 @@
 ### 導航與頁面架構
 
 - 🟡 `SyncStatusPage` 已支援各狀態篩選、未完成項目整批重試與離線停用；待驗收各篩選及重試。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
-- 🟡 #10 已抽出設定子頁路由對照，後續 #19、#25 修正捲動還原及子頁重載返回；Staging 20144bb 已驗收 #19、#25，待正式發布。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
+- 🟡 #10 已抽出設定子頁路由對照，其餘 App 拆分工作仍在進行，交易表單控制邏輯另列於上方。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 
 ### Tag、商家與資料維護
 
 - 🟡 #14 商家詳情已發布；多幣別統計與離線編輯返回待專項驗收。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
-- 🟡 #21 商家／Tag 批次操作防止跨分頁覆寫新版交易，已合併並完成 Staging 驗收，待正式發布。
 
 ### 資料安全與 Guardrail
 
@@ -44,10 +42,6 @@
 ### Bundle / Chunk 優化
 
 - 🟡 #5 `sweetalert2` 動態載入與載入失敗時取消危險動作、顯示提示已實作；待首次確認及離線專項驗收。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
-
-### 部署
-
-- 🟡 #17 同 repo 的 Prod／Staging／PR Preview 已建置並完成首次發布；#20 PR 關閉時 Preview 自動清理已合併，無 Preview 的關閉情境已驗證；有 Preview 的 PR 關閉刪除仍待首次實際驗證。（紀錄：[pages.md](docs/pages.md)）
 
 ## 已評估暫緩
 

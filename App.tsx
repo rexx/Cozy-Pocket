@@ -997,9 +997,15 @@ const App: React.FC = () => {
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
+          showTagDetail={activeView === 'settings-tag-detail'}
+          onOpenTagDetail={() => setActiveView('settings-tag-detail')}
           showMerchantDetail={activeView === 'settings-merchant-detail'}
           onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
-          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? getSettingsView('merchant') : 'settings')}
+          onCloseSection={() => navigateBack(
+            settingsSection && (activeView === 'settings-merchant-detail' || activeView === 'settings-tag-detail')
+              ? getSettingsView(settingsSection)
+              : 'settings'
+          )}
           onOpenSection={(section) => setActiveView(getSettingsView(section))}
           onDataChange={refreshData}
           onInsertExamples={insertExampleTransactions}

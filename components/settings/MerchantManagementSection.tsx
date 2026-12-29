@@ -3,11 +3,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, X } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { MerchantRenamePreview, MerchantUsageSummary, normalizeMerchantName } from '../../services/merchantService';
+import TransactionSummaryPage from '../TransactionSummaryPage';
 import { useManagementPreview } from './useManagementPreview';
 import ManagementSearch from './ManagementSearch';
 import { CATEGORIES } from '../../constants';
 import { getCategoryMerchants, matchesListSearch } from '../../services/managementFilters';
-import MerchantDetailPage from '../MerchantDetailPage';
 import TransactionItem from '../TransactionItem';
 import SettingsSection, {
   sectionCyanButtonClassName,
@@ -239,8 +239,9 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     }
     if (readError) return <p role="alert">讀取商家交易失敗，請返回商家管理重試。</p>;
     return (
-      <MerchantDetailPage
-        merchant={selectedMerchantToRename}
+      <TransactionSummaryPage
+        heading={selectedMerchantToRename}
+        emptyMessage="目前沒有此商家的交易，請返回商家管理重新選取。"
         transactions={merchantTransactions}
         onTransactionClick={onMerchantTransactionClick}
         paymentMethodDisplayMode={paymentMethodDisplayMode}
