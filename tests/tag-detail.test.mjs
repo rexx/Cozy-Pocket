@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { getSettingsSection, getSettingsView } from '../settingsRoutes';
-import { getTransactionsByTag } from '../services/tagService';
+import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag } from '../services/tagService';
 import { summarizeTransactions } from '../services/statsService';
 
 it('keeps tag detail history separate from the management entry', () => {
@@ -24,4 +24,20 @@ it('counts exact tag matches once across active months and currencies', () => {
   expect(result.payments).toEqual([['cash', 12], ['未指定', 1]]);
   expect(result.categories[0][1]).toBe(13);
   expect(summarizeTransactions(getTransactionsByTag(rows, 'Missing')).recent).toEqual([]);
+});
+
+it('counts transactions consistently in the list, detail and previews for repeated tags', () => {
+  const rows = Array.from({ length: 12 }, (_, id) => ({
+    id, timestamp: id, tags: id ? 'Trip Trip' : 'Trip #Trip Other',
+  }));
+  const original = structuredClone(rows);
+  expect(getTagUsageSummaries(rows)).toEqual([{ tag: 'Trip', count: 12 }, { tag: 'Other', count: 1 }]);
+  expect(getTransactionsByTag(rows, 'Trip')).toHaveLength(12);
+  expect(buildTagReplacementPreview(rows, 'Trip', ['Other'])).toMatchObject({
+    affectedCount: 12, existingReplacementTags: ['Other'],
+  });
+  expect(buildTagReplacementPreview(rows, 'Trip', [])).toMatchObject({
+    affectedCount: 12, willBecomeUntaggedCount: 11,
+  });
+  expect(rows).toEqual(original);
 });
