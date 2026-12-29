@@ -3,11 +3,13 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
+import { db } from '../db';
 import { EXAMPLE_TRANSACTIONS } from '../constants';
 import { commitCsvImport } from '../services/csvImportService';
 
 vi.mock('../db', () => ({
   db: {
+    transaction: vi.fn((_mode, _table, run) => run()),
     settings: { get: async () => undefined, bulkPut: async () => {} },
     transactions: { count: async () => 1, toArray: async () => rows, bulkPut: async updated => { rows = updated; } },
     pullReports: { orderBy: () => ({ reverse: () => ({ toArray: async () => [] }) }) },
@@ -126,6 +128,8 @@ it('caps a long tag rename toast at 4500 ms without duplicating it inline', asyn
   await act(async () => input.dispatchEvent(new Event('input', { bubbles: true })));
   await act(async () => button('預覽影響筆數').click());
   await act(async () => button('確認更名').click());
+  expect(db.transaction).toHaveBeenCalledWith('rw', db.transactions, expect.any(Function));
+  expect(rows[0].tags).toBe(tag);
   expect(toast().textContent).toContain('#old 更名為 #' + tag);
   expect(document.body.textContent.match(/更名為/g)).toHaveLength(1);
   advance(4499);
