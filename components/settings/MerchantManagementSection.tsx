@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Eye, LoaderCircle, PencilLine } from 'lucide-react';
+import { CheckCircle2, Eye, LoaderCircle, PencilLine, X } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { MerchantRenamePreview, MerchantUsageSummary, normalizeMerchantName } from '../../services/merchantService';
 import { useManagementPreview } from './useManagementPreview';
@@ -61,11 +61,21 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
   const [selectedMerchantToRename, setSelectedMerchantToRename] = useState('');
-  const [renamedMerchantInput, setRenamedMerchantInput] = useState('');
+  const [renameDraft, setRenameDraft] = useState<string | null>(null);
+  const renamedMerchantInput = renameDraft ?? '';
+  const editing = renameDraft !== null;
+  const editLabel = editing ? '取消更名' : '編輯商家名稱';
   const [isMerchantRenameSubmitting, setIsMerchantRenameSubmitting] = useState(false);
   const { preview: merchantRenamePreview, loading, run, clear } = useManagementPreview<MerchantRenamePreview>(
     merchantSummaries, isMerchantRenameSubmitting, selectedMerchantToRename, renamedMerchantInput, setStatus,
   );
+  React.useLayoutEffect(() => {
+    if (showMerchantDetail) {
+      setRenameDraft(null);
+      clear();
+    }
+  }, [showMerchantDetail, clear]);
+
   const isMerchantPreviewLoading = loading !== null;
   const [readAttempt, setReadAttempt] = useState(0);
   const [readError, setReadError] = useState(false);
@@ -110,7 +120,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     ));
     if (!hasSelectedMerchant) {
       setSelectedMerchantToRename('');
-      setRenamedMerchantInput('');
+      setRenameDraft(null);
       setMerchantTransactions([]);
     }
   }, [isMerchantRenameSubmitting, filteredMerchantSummaries, selectedMerchantToRename]);
@@ -156,7 +166,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     const willSwitchMerchant = currentMerchantKey !== nextMerchantKey;
 
     setSelectedMerchantToRename(nextSelectedMerchant);
-    setRenamedMerchantInput('');
+    setRenameDraft(null);
     clear();
     setIsMerchantRenameSubmitting(false);
     if (!nextSelectedMerchant || willSwitchMerchant) {
@@ -181,7 +191,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   };
 
   const handleRenamedMerchantInputChange = (value: string) => {
-    setRenamedMerchantInput(value);
+    setRenameDraft(value);
     clear();
   };
 
@@ -312,32 +322,44 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
 
           {selectedMerchantToRename ? (
             <div className={`${sectionPanelClassName} space-y-4 wrap-anywhere`}>
-              <p className="text-sm font-bold leading-relaxed text-amber-200">
-                詳情包含全部分類。更名或合併會更新此商家在所有分類的交易。
-              </p>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className={sectionLabelClassName}>Current Merchant</label>
-                  <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
-                    {selectedMerchantToRename}
-                  </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={sectionLabelClassName}>Current Merchant</span>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (readError) {
-                        setStatus(idleStatus);
-                        setReadAttempt(value => value + 1);
-                        return;
-                      }
-                      clear();
-                      onOpenMerchantDetail();
-                    }}
-                    disabled={isBusy || isMerchantTransactionsLoading}
-                    className={`${sectionSecondaryButtonClassName} w-full`}
+                    aria-label={editLabel}
+                    title={editLabel}
+                    aria-expanded={editing}
+                    disabled={isBusy}
+                    onClick={() => editing ? handleSelectMerchantToRename(selectedMerchantToRename) : setRenameDraft('')}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
                   >
-                    {readError ? '重新讀取商家交易' : '查看商家詳情'}
+                    {editing ? <X size={19} /> : <PencilLine size={19} />}
                   </button>
                 </div>
+                <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
+                  {selectedMerchantToRename}
+                </div>
+                <p className="text-sm font-bold leading-relaxed text-amber-200">
+                  詳情包含全部分類。{editing && '更名或合併會更新此商家在所有分類的交易。'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (readError) {
+                      setStatus(idleStatus);
+                      setReadAttempt(value => value + 1);
+                      return;
+                    }
+                    onOpenMerchantDetail();
+                  }}
+                  disabled={isBusy || isMerchantTransactionsLoading}
+                  className={`${sectionSecondaryButtonClassName} w-full`}
+                >
+                  {readError ? '重新讀取商家交易' : '查看商家詳情'}
+                </button>
+              </div>
+              {editing && (
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Merchant Name</label>
                   <div className="relative">
@@ -346,25 +368,23 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       type="text"
                       value={renamedMerchantInput}
                       onChange={(e) => handleRenamedMerchantInputChange(e.target.value)}
+                      aria-label="新的商家名稱"
                       placeholder="輸入新的商家名稱"
                       className={`${sectionInputClassName} pl-10`}
                       disabled={isBusy}
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void run('replacement', readRenamePreview)}
+                    disabled={isPreviewDisabled}
+                    className={`${sectionCyanButtonClassName} w-full`}
+                  >
+                    <Eye size={16} />
+                    {isMerchantPreviewLoading ? '預覽中...' : '預覽影響筆數'}
+                  </button>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3">
-                <button
-                  type="button"
-                  onClick={() => void run('replacement', readRenamePreview)}
-                  disabled={isPreviewDisabled}
-                  className={sectionCyanButtonClassName}
-                >
-                  <Eye size={16} />
-                  {isMerchantPreviewLoading ? '預覽中...' : '預覽影響筆數'}
-                </button>
-              </div>
+              )}
 
               {merchantRenamePreview && (
                 <SettingsFeedbackCard title="更名預覽" tone="warning">
