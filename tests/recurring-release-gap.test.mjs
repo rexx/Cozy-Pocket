@@ -57,7 +57,8 @@ function fixture() {
   const edit = { ...original, version: 2, updatedAt: original.updatedAt + 5000, name: 'Edited' };
   const evidence = { [key]: proof(edit) };
   const release = () => run('release', { writer, epoch: 1 });
-  return { run, release, upload, edit, evidence, writer, data, key, ss,
+  return { run, release, upload, edit, evidence, writer, data, key, ss, original,
+    submit: tx => gas.processCreateItems(ss, [tx])[0],
     get: () => gas.processGetItems(ss, '2023') };
 }
 
@@ -87,12 +88,10 @@ test('an unverified edit cannot be certified by supplying matching evidence', ()
   expect(run('read', { writer }).mine).toBe(true);
 });
 
-test.each(['missing','duplicate','same version','changed timestamp','stale pull','wrong proof'])(
+test.each(['missing','duplicate','stale pull','wrong proof'])(
   'claim remains closed for %s', reason => {
     const { release, upload, run, edit, key, ss } = fixture();
     release();
-    if (reason === 'same version') edit.version = 1;
-    if (reason === 'changed timestamp') edit.timestamp += 60;
     upload(edit);
     const rows = ss.getSheetByName('2023').rows;
     if (reason === 'missing') rows.pop();
@@ -111,4 +110,46 @@ test('old receipts cannot be reordered to certify a new unscreened receipt', () 
   const receipts = { [randomUUID() + '/2024-01-01']: 'skip', ...data.receipts };
   expect(() => run('put', { epoch: 3, data: { ...data, revision: 2, receipts, receiptCount: 2 } }))
     .toThrow(/Reordered/);
+});
+
+test.each([
+  ['amount', { amount: -46 }],
+  ['higher version, unchanged clock', { updatedAt: 1700000000000 }],
+  ['higher version, older clock', { updatedAt: 1699999999999 }],
+  ['editable time', { timestamp: 1700000100 }],
+  ['same version, newer clock', { version: 1 }],
+  ['time and amount, unchanged clock', { timestamp: 1700000100, amount: -48, updatedAt: 1700000000000 }],
+])('claim accepts a pulled GAS successor: %s', (_, patch) => {
+  const { release, run, edit, key, data, upload, get } = fixture();
+  release();
+  upload({ ...edit, ...patch });
+  const [current] = get();
+  expect(current).toMatchObject(patch);
+  expect(() => run('claim', { evidence: data.proofs })).toThrow(/Unverified/);
+  const evidence = { [key]: proof(current) };
+  const claimed = run('claim', { evidence });
+  expect(claimed.data).toEqual(data);
+  expect(claimed.mine).toBe(true);
+  expect(run('verifyClaim', { epoch: 3, evidence }).mine).toBe(true);
+  expect(get()).toEqual([current]);
+});
+
+test.each([
+  ['tie', 1700000000000, 'skipped'],
+  ['stale', 1699999999999, 'error'],
+])('a %s upload never authorizes different claim content', (_, updatedAt, status) => {
+  const { release, submit, original, run, get, key } = fixture();
+  release();
+  const other = { ...original, updatedAt, amount: -91 };
+  expect(submit(other).status).toBe(status);
+  expect(get()[0]).toMatchObject(original);
+  expect(() => run('claim', { evidence: { [key]: proof(other) } })).toThrow(/Unverified/);
+  expect(run('claim').mine).toBe(true);
+});
+
+test('a divergent physical row with equal version and clock is not a successor', () => {
+  const { release, ss, run, get, key } = fixture();
+  release();
+  ss.getSheetByName('2023').rows[1][2] = -99;
+  expect(() => run('claim', { evidence: { [key]: proof(get()[0]) } })).toThrow(/Unverified/);
 });

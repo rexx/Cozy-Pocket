@@ -382,13 +382,14 @@ function verifyRecurringRows(ss, data, verified = 0, evidence = {}) {
     if (original === current) continue;
     const prior = JSON.parse(original);
     const row = JSON.parse(current);
-    // Same occurrence, strictly newer edit, exact agreement with the receiving
-    // device. Ambiguous IDs, moved dates and equal-version drift stay blocked.
+    // The occurrence key and transaction ID are immutable. Transaction time
+    // is editable. Only a successor accepted by the normal GAS writer can
+    // differ from the sealed proof; a tie would skip, not replace, the row.
     if (!sealed.has(key) || !Array.isArray(prior) || prior.length !== 14 ||
-        prior[0] !== id || prior[9] !== row[9] ||
+        prior[0] !== id || row[0] !== id || !Number.isFinite(row[9]) || row[9] <= 0 ||
         !Number.isSafeInteger(prior[13]) || prior[13] < 1 || !Number.isSafeInteger(prior[12]) ||
-        !Number.isSafeInteger(row[13]) || row[13] <= prior[13] ||
-        !Number.isSafeInteger(row[12]) || row[12] <= prior[12] ||
+        !Number.isSafeInteger(row[13]) || !Number.isSafeInteger(row[12]) ||
+        resolveSyncDecision({ version: prior[13], updatedAt: prior[12] }, row[13], row[12]) !== 'update' ||
         !['支出','收入'].includes(row[1]) || !Number.isFinite(row[2]) ||
         !row[3] || !row[4] || !row[10]) throw Error('Unverified transaction');
   }
