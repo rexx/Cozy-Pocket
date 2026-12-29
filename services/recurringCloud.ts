@@ -6,6 +6,7 @@ interface Remote {
   id: string;
   epoch: number;
   overhead?: number;
+  verified?: number;
   mine: boolean;
   released: boolean;
   data: Snapshot;
@@ -40,7 +41,9 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
         signal: AbortSignal.timeout(25000) });
       const result = await res.json();
       if (!res.ok || result.status !== 'success' || result.protocol !== 1) throw Error('Unsupported or rejected');
-      if (op === 'preflight' && result.ready !== true) throw Error('Missing preflight');
+      if (op === 'preflight' && (result.ready !== true || !Number.isSafeInteger(result.book?.verified))) {
+        throw Error('Missing release history support');
+      }
       const r = result.book;
       if (r && r.overhead !== undefined && (!Number.isSafeInteger(r.overhead) || r.overhead < 0)) throw Error('Invalid capacity');
       if (r === null && op === 'read') return null;
@@ -50,10 +53,13 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
       return { ...r, data: snapshot(r.data) };
     }
 
+    // Send only differences from the immutable original proofs. The server
+    // checks them under the same lock as the ownership transition.
+    let evidence: Record<string, string> = {};
     // A stale or partial success response must never replace unsent local changes.
     async function write(op: 'init' | 'put' | 'claim' | 'release' | 'fence', data: Snapshot, prior?: Remote) {
       const cas = prior ? { id: prior.id, epoch: prior.epoch, base: prior.data.revision } : {};
-      const reply = await call(op, op === 'claim' ? cas : { ...cas, data });
+      const reply = await call(op, op === 'claim' ? { ...cas, evidence } : { ...cas, data, evidence });
       const epoch = prior ? prior.epoch + Number(op !== 'put') : 1;
       if (!reply || (prior && prior.id !== reply.id) || reply.epoch !== epoch ||
           reply.released !== (op === 'release') || reply.mine !== (op !== 'release') ||
@@ -94,14 +100,14 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
           if (local.releasing && handoff?.mode === 'cancel') {
             remote = await write('fence', data, remote);
           } else if (local.releasing || handoff?.mode === 'release') {
-            await verifyLocal(data);
+            evidence = await verifyLocal(data, remote.verified);
             if (!local.releasing) {
               remote = await write('put', data, remote);
-              await call('preflight', { id: remote.id, epoch: remote.epoch, base: data.revision, data });
+              await call('preflight', { id: remote.id, epoch: remote.epoch, base: data.revision, data, evidence });
               const pending = { ...local, releasing: true };
               await db.transaction('rw', db.settings, db.transactions, async () => {
                 await checkCurrent();
-                await verifyLocal(data);
+                await recheckLocal(data, evidence);
                 await books().put({ key: bookKey(), value: pending });
               });
               local = pending;
@@ -116,8 +122,16 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
         if (local && !follows(snapshot(local), remote.data)) throw Error('History conflict');
         if (claim && (remote.released || remote.mine)) {
           if (zone !== remote.data.zone || marker) throw Error('Zone or owner mismatch');
-          await verifyLocal(remote.data);
+          evidence = await verifyLocal(remote.data, remote.verified);
           if (remote.released) remote = await write('claim', remote.data, remote);
+          else if (remote.verified) {
+            // The previous claim may have committed before its reply was lost.
+            const checked = await call('verifyClaim', {
+              id: remote.id, epoch: remote.epoch, base: remote.data.revision, evidence,
+            });
+            if (!checked?.mine || checked.id !== remote.id || checked.epoch !== remote.epoch ||
+                JSON.stringify(checked.data) !== JSON.stringify(remote.data)) throw Error('Stale claim');
+          }
           enable = true;
         }
       }
@@ -141,7 +155,7 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
       await db.transaction('rw', db.settings, db.transactions, async () => {
         await checkCurrent();
         if (enable) {
-          await verifyLocal(result.data);
+          await recheckLocal(result.data, evidence);
           localStorage.setItem(DEVICE, owner);
         }
         await books().put({ key: bookKey(), value: next });
@@ -156,10 +170,23 @@ export async function syncRules(claim = false, handoff?: { mode: 'release' | 'ca
   });
 }
 
-async function verifyLocal(data: Pick<Snapshot, 'receipts'> & Partial<Pick<Snapshot, 'proofs'>>) {
-  for (const [key, id] of Object.entries(data.receipts)) {
+async function verifyLocal(data: Snapshot, verified = 0) {
+  if (!Number.isSafeInteger(verified) || verified < 0 || verified > data.receiptCount) throw Error('Invalid prefix');
+  const evidence: Record<string, string> = {};
+  for (const [index, [key, id]] of Object.entries(data.receipts).entries()) {
     if (id === 'skip') continue;
     const tx = await db.transactions.get(id);
-    if (!tx || tx.syncStatus !== 'synced' || data.proofs?.[key] !== proof(tx)) throw Error('Transaction not reconciled');
+    if (!tx || tx.syncStatus !== 'synced' || !data.proofs[key]) throw Error('Transaction not reconciled');
+    const actual = proof(tx);
+    if (actual !== data.proofs[key]) {
+      if (index >= verified) throw Error('Transaction not reconciled');
+      evidence[key] = actual;
+    }
   }
+  return evidence;
+}
+
+async function recheckLocal(data: Snapshot, evidence: Record<string, string>) {
+  const current = await verifyLocal(data, data.receiptCount);
+  if (JSON.stringify(current) !== JSON.stringify(evidence)) throw Error('Transaction changed');
 }

@@ -360,7 +360,9 @@ function withSheetLock(task) {
   } finally { lock.releaseLock(); }
 }
 
-function verifyRecurringRows(ss, data) {
+// Receipt insertion order is append-only. Only release advances this prefix.
+// The original proof stays immutable even when the transaction is edited.
+function verifyRecurringRows(ss, data, verified = 0, evidence = {}) {
   const targets = Object.entries(data.receipts).filter(pair => pair[1] !== 'skip');
   if (!targets.length) return;
   const byId = new Map();
@@ -371,8 +373,24 @@ function verifyRecurringRows(ss, data) {
         .filter(k => k !== 'readableDateTime').map(k => row[k])));
     }
   }
+  const sealed = new Set(Object.keys(data.receipts).slice(0, verified));
   for (const [key,id] of targets) {
-    if (!data.proofs[key] || data.proofs[key] !== byId.get(id)) throw Error('Unverified transaction');
+    const current = byId.get(id);
+    const original = data.proofs[key];
+    const observed = Object.prototype.hasOwnProperty.call(evidence, key) ? evidence[key] : original;
+    if (!original || !current || observed !== current) throw Error('Unverified transaction');
+    if (original === current) continue;
+    const prior = JSON.parse(original);
+    const row = JSON.parse(current);
+    // Same occurrence, strictly newer edit, exact agreement with the receiving
+    // device. Ambiguous IDs, moved dates and equal-version drift stay blocked.
+    if (!sealed.has(key) || !Array.isArray(prior) || prior.length !== 14 ||
+        prior[0] !== id || prior[9] !== row[9] ||
+        !Number.isSafeInteger(prior[13]) || prior[13] < 1 || !Number.isSafeInteger(prior[12]) ||
+        !Number.isSafeInteger(row[13]) || row[13] <= prior[13] ||
+        !Number.isSafeInteger(row[12]) || row[12] <= prior[12] ||
+        !['支出','收入'].includes(row[1]) || !Number.isFinite(row[2]) ||
+        !row[3] || !row[4] || !row[10]) throw Error('Unverified transaction');
   }
 }
 
@@ -387,6 +405,8 @@ function validateRecurring(old, next) {
   if (new Set(ids).size !== ids.length || new Set(posted).size !== posted.length ||
       posted.some(id => !/^\d{13}$/.test(id))) throw Error('Repeated identity');
   if (!old) return;
+  const keys = Object.keys(next.receipts);
+  if (Object.keys(old.receipts).some((key, index) => key !== keys[index])) throw Error('Reordered receipts');
   if (old.zone !== next.zone || old.revision > next.revision ||
       (old.revision === next.revision && JSON.stringify(old) !== JSON.stringify(next)) ||
       old.removed.some(id => !next.removed.includes(id)) ||
@@ -404,10 +424,14 @@ function recurringExchange(ss, req) {
         !Array.isArray(state.retired) || typeof state.holder !== 'string' ||
         (!state.holder && !state.retired.length)) throw Error('Incomplete recurring state');
     validateRecurring(null, state.data);
+    if (state.verified !== undefined && (!Number.isSafeInteger(state.verified) ||
+        state.verified < 0 || state.verified > state.data.receiptCount ||
+        (state.verified && !state.retired.length))) throw Error('Invalid release history');
   }
   const key = typeof req.writer === 'string' && req.writer.length === 36
     ? Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, req.writer)) : '';
   const reply = () => ({ status: 'success', protocol: 1, book: state ? {
+    verified: state.verified || 0,
     overhead: JSON.stringify(state).length - JSON.stringify(state.data).length,
     id: state.id, epoch: state.epoch, released: !state.holder, data: state.data,
     mine: !!key && state.holder === key,
@@ -421,13 +445,18 @@ function recurringExchange(ss, req) {
   } else {
     if (!state || state.id !== req.id || state.epoch !== req.epoch ||
         state.data.revision !== req.base) throw Error('Refresh required');
+    if (req.op === 'verifyClaim') {
+      if (state.holder !== key) throw Error('Not writer');
+      verifyRecurringRows(ss, state.data, state.verified, req.evidence);
+      return reply();
+    }
     if (req.op === 'preflight') {
       if (state.holder !== key) throw Error('Not writer');
       validateRecurring(state.data, req.data);
-      verifyRecurringRows(ss, req.data);
-      const released = { ...state, data: req.data, epoch: state.epoch + 1,
+      verifyRecurringRows(ss, req.data, state.verified, req.evidence);
+      const released = { ...state, verified: req.data.receiptCount, data: req.data, epoch: state.epoch + 1,
         holder: '', retired: state.retired.concat(key) };
-      if (JSON.stringify(released).length + key.length > 45000) throw Error('Recurring capacity exceeded');
+      if (JSON.stringify({ ...released, holder: key, epoch: released.epoch + 1 }).length > 45000) throw Error('Recurring capacity exceeded');
       return { ...reply(), ready: true };
     }
     if (req.op === 'fence') {
@@ -436,7 +465,7 @@ function recurringExchange(ss, req) {
       state.epoch++;
     } else if (req.op === 'claim') {
       if (state.holder || state.retired.includes(key)) throw Error('Not released');
-      verifyRecurringRows(ss, state.data);
+      verifyRecurringRows(ss, state.data, state.verified, req.evidence);
       state.holder = key;
       state.epoch++;
     } else {
@@ -444,7 +473,8 @@ function recurringExchange(ss, req) {
       validateRecurring(state.data, req.data);
       state.data = req.data;
       if (req.op === 'release') {
-        verifyRecurringRows(ss, state.data);
+        verifyRecurringRows(ss, state.data, state.verified, req.evidence);
+        state.verified = state.data.receiptCount;
         state.retired.push(state.holder);
         state.holder = '';
         state.epoch++;

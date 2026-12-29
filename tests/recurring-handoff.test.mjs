@@ -87,7 +87,7 @@ test.each([true, false])('lost release response with server commit=%s stays bloc
     }
     return { ok: true, json: async () => ({
       protocol: 1, status: 'success', ready: req.op === 'preflight',
-      book: { id: book.link.id, epoch, mine, released: !mine, data: snapshot(book) },
+      book: { verified: 0, id: book.link.id, epoch, mine, released: !mine, data: snapshot(book) },
     }) };
   }));
   await expect(syncRules(false, { book, mode: 'release' })).rejects.toThrow(/Lost response/);
@@ -101,4 +101,20 @@ test.each([true, false])('lost release response with server commit=%s stays bloc
   expect(operations.includes('fence')).toBe(!committed);
   if (committed) await expect(applyAction(resolved, action)).rejects.toThrow();
   else expect(await applyAction(resolved, action)).toBe('posted');
+});
+
+test('older preflight cannot suspend a writer without support for verified history', async () => {
+  const { book } = await setup();
+  const ops = [];
+  vi.stubGlobal('fetch', vi.fn(async (_, { body }) => {
+    const { op } = JSON.parse(body.get('payload'));
+    ops.push(op);
+    return { ok: true, json: async () => ({
+      protocol: 1, status: 'success', ready: true,
+      book: { id: book.link.id, epoch: 1, mine: true, released: false, data: snapshot(book) },
+    }) };
+  }));
+  await expect(syncRules(false, { book, mode: 'release' })).rejects.toThrow(/history support/);
+  expect(ops).toEqual(['read', 'put', 'preflight']);
+  expect(await readBook()).toEqual(book);
 });
