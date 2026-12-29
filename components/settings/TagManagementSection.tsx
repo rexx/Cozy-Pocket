@@ -1,3 +1,4 @@
+import type { Reviewed } from '../../services/managementWriteService';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
@@ -28,8 +29,8 @@ type TagReplacementResult = TagReplacementPreview & { syncResult: SyncOutcome };
 interface TagManagementSectionProps {
   tagSummaries: TagUsageSummary[];
   paymentMethodDisplayMode: PaymentMethodDisplayMode;
-  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview>;
-  onReplaceTag: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementResult>;
+  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<Reviewed<TagReplacementPreview>>;
+  onReplaceTag: (reviewed: Reviewed<TagReplacementPreview>) => Promise<TagReplacementResult>;
   onGetTagTransactions: (tag: string) => Promise<Transaction[]>;
   onTagTransactionClick: (transaction: Transaction) => void;
   onDataChange: () => void;
@@ -92,7 +93,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
   const [selectedTag, setSelectedTag] = useState('');
   const [replacementInput, setReplacementInput] = useState('');
-  const [preview, setPreview] = useState<TagReplacementPreview | null>(null);
+  const [preview, setPreview] = useState<Reviewed<TagReplacementPreview> | null>(null);
   const [previewLoadingFor, setPreviewLoadingFor] = useState<'replacement' | 'removal' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tagTransactions, setTagTransactions] = useState<Transaction[]>([]);
@@ -268,7 +269,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     try {
       setIsSubmitting(true);
       setStatus({ type: 'idle', message: '' });
-      const result = await onReplaceTag(selectedTag, preview.replacementTags);
+      const result = await onReplaceTag(preview);
       await onDataChange();
       // A rename leaves a single successor tag worth keeping selected; a split
       // or a removal has no single target left to point at.
@@ -291,6 +292,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
       );
     } catch (err: any) {
+      setPreview(null);
       setStatus({ type: 'error', message: err.message || 'Tag 更新失敗' });
     } finally {
       setIsSubmitting(false);
@@ -303,6 +305,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
 
   return (
     <SettingsSection>
+      {tagSummaries.length === 0 && statusMessage}
       {tagSummaries.length === 0 ? (
         <div className={`${sectionPanelClassName} text-sm text-slate-400`}>目前還沒有可管理的 tag。</div>
       ) : (

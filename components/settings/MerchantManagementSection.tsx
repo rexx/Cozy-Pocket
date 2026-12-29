@@ -1,3 +1,4 @@
+import type { Reviewed } from '../../services/managementWriteService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, Search, X } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
@@ -31,8 +32,8 @@ interface MerchantManagementSectionProps {
   onOpenMerchantDetail: () => void;
   merchantSummaries: MerchantUsageSummary[];
   paymentMethodDisplayMode: PaymentMethodDisplayMode;
-  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview>;
-  onRenameMerchant: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
+  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<Reviewed<MerchantRenamePreview>>;
+  onRenameMerchant: (reviewed: Reviewed<MerchantRenamePreview>) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
   onGetMerchantTransactions: (merchant: string) => Promise<Transaction[]>;
   onMerchantTransactionClick: (transaction: Transaction) => void;
   onDataChange: () => void;
@@ -56,7 +57,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
   const [selectedMerchantToRename, setSelectedMerchantToRename] = useState('');
   const [renamedMerchantInput, setRenamedMerchantInput] = useState('');
-  const [merchantRenamePreview, setMerchantRenamePreview] = useState<MerchantRenamePreview | null>(null);
+  const [merchantRenamePreview, setMerchantRenamePreview] = useState<Reviewed<MerchantRenamePreview> | null>(null);
   const [isMerchantPreviewLoading, setIsMerchantPreviewLoading] = useState(false);
   const [isMerchantRenameSubmitting, setIsMerchantRenameSubmitting] = useState(false);
   const [readAttempt, setReadAttempt] = useState(0);
@@ -202,10 +203,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     try {
       setIsMerchantRenameSubmitting(true);
       setStatus({ type: 'idle', message: '' });
-      const result = await onRenameMerchant(
-        merchantRenamePreview.oldMerchant,
-        merchantRenamePreview.newMerchant
-      );
+      const result = await onRenameMerchant(merchantRenamePreview);
       await onDataChange();
       resetMerchantRenameState(result.newMerchant);
       const actionMessage = result.willMerge
@@ -220,6 +218,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
       );
     } catch (err: any) {
+      setMerchantRenamePreview(null);
       setStatus({ type: 'error', message: err.message || '商家更名失敗' });
     } finally {
       setIsMerchantRenameSubmitting(false);
@@ -248,6 +247,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
 
   return (
     <SettingsSection>
+      {merchantSummaries.length === 0 && statusMessage}
       {merchantSummaries.length === 0 ? (
         <div className={`${sectionPanelClassName} text-sm text-slate-400`}>目前還沒有可管理的商家。</div>
       ) : (
