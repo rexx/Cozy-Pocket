@@ -6,7 +6,7 @@
 
 ## 尚未實作／待規劃
 
-- 🟡 交易表單控制邏輯抽離：將新增、編輯、複製、取消等 modal orchestration 抽成 hook；已有早期移植版本，尚未整合目前 main、未開 PR。不改變交易資料或使用者可見行為。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
+- 🟡 交易表單控制邏輯抽離：將新增、編輯、複製、取消等 modal orchestration 抽成 hook；已在 `transaction-modal-state` 整合目前 main，待驗收。不改變交易資料或使用者可見行為。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 檢視真實資料分布下的 `TransactionItem` 版面（名稱、商家長度、Tag 數量、副標題密度）；待使用者提供適當的去識別資料或分布摘要，先不修改 UI。
 - 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 - 🟡 週期交易的跨裝置確認／略過衝突解決：先定義期別識別與確認／略過／刪除／編輯的裁決規則、離線雙裝置及重試情境。#24 保留單一執行裝置限制，不在此階段解除。
