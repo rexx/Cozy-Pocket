@@ -28,19 +28,48 @@ const keys = {
   errorBannerVisible: ERROR_BANNER_VISIBLE_SETTING_KEY,
 };
 
-export async function readPreferences(): Promise<AppPreferences> {
+async function loadPreferences() {
   const [enabled, currency, payment, arrows, banner] = await db.settings.bulkGet([
     keys.enabledCurrencies, keys.defaultCurrency, keys.paymentMethodDisplayMode,
     keys.homeNavArrowsVisible, keys.errorBannerVisible,
   ]);
   const enabledCurrencies = getEnabledCurrencies(enabled?.value);
-  return {
+  const snapshot: AppPreferences = {
     enabledCurrencies,
     defaultCurrency: getPreferredCurrency(currency?.value, enabledCurrencies),
     paymentMethodDisplayMode: getPaymentMethodDisplayMode(payment?.value),
     homeNavArrowsVisible: getHomeNavArrowsVisible(arrows?.value),
     errorBannerVisible: getErrorBannerVisible(banner?.value),
   };
+  const stored = {
+    enabledCurrencies: enabled?.value,
+    defaultCurrency: currency?.value,
+    paymentMethodDisplayMode: payment?.value,
+    homeNavArrowsVisible: arrows?.value,
+    errorBannerVisible: banner?.value,
+  };
+  return { snapshot, stored };
+}
+
+export async function readPreferences(): Promise<AppPreferences> {
+  return (await loadPreferences()).snapshot;
+}
+
+// A startup repair must never replay an earlier snapshot over another tab's edits.
+export function initializePreferences() {
+  return db.transaction('rw', db.settings, async () => {
+    const { stored, snapshot } = await loadPreferences();
+    const names = Object.keys(keys) as (keyof AppPreferences)[];
+    const repairs = names.filter(name => {
+      const value = snapshot[name];
+      const raw = stored[name];
+      if (!Array.isArray(value)) return raw !== value;
+      return !Array.isArray(raw) || raw.length !== value.length || value.some((item, i) => raw[i] !== item);
+    });
+    if (repairs.length) {
+      await db.settings.bulkPut(repairs.map(name => ({ key: keys[name], value: snapshot[name] })));
+    }
+  });
 }
 
 export async function writePreferences(changes: Partial<AppPreferences>) {

@@ -15,7 +15,7 @@ import MonthlyStatsPage from './components/MonthlyStatsPage';
 import PullReportsPage from './components/PullReportsPage';
 import { CalendarViewMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount } from './constants';
-import { initialPreferences, readPreferences, writePreferences } from './services/appPreferences';
+import { initialPreferences, initializePreferences, readPreferences } from './services/appPreferences';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
 import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, type MerchantRenamePreview } from './services/merchantService';
@@ -333,8 +333,8 @@ const App: React.FC = () => {
           }
         }
         await migrateLegacyLocalStoragePreferences();
-        const [snapshot, calendarViewModeSetting, excludedSubCategoryKeysSetting] = await Promise.all([
-          readPreferences(),
+        await initializePreferences();
+        const [calendarViewModeSetting, excludedSubCategoryKeysSetting] = await Promise.all([
           db.settings.get(HOME_CALENDAR_VIEW_MODE_SETTING_KEY),
           db.settings.get(STATS_EXCLUDED_SUBCATEGORY_KEYS_SETTING_KEY),
         ]);
@@ -343,7 +343,6 @@ const App: React.FC = () => {
         // pending write and bounce the UI back to the previous value.
         setCalendarViewMode(getHomeCalendarViewMode(calendarViewModeSetting?.value));
         setExcludedSubCategoryKeys(parseExcludedSubCategoryKeys(excludedSubCategoryKeysSetting?.value));
-        await writePreferences(snapshot);
         await refreshData();
       } catch (err: any) {
         setCapturedErrors(prev => [...prev, `DB Init Error: ${err.message}`]);
