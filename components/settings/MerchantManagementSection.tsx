@@ -282,35 +282,32 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
             </p>
 
             {filteredMerchantSummaries.length > 0 ? (
-              <>
-                <div ref={merchantList} className="mt-4 flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto overscroll-contain pr-1 no-scrollbar">
-                  {visibleMerchantSummaries.map(({ merchant, count }) => (
-                    <button
-                      key={merchant}
-                      disabled={isBusy}
-                      type="button"
-                      onClick={() => handleSelectMerchantToRename(merchant)}
-                      className={`min-w-0 max-w-full break-words rounded-2xl border px-3 py-2 text-left text-xs font-black leading-snug transition-colors ${
-                        selectedMerchantToRename === merchant
-                          ? 'border-amber-400/25 bg-amber-500/12 text-amber-100'
-                          : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {merchant} · {count} 筆
-                    </button>
-                  ))}
-                </div>
-
+              <div ref={merchantList} className="mt-4 flex max-h-[50vh] flex-wrap gap-2 overflow-y-auto overscroll-contain pr-1 no-scrollbar">
+                {visibleMerchantSummaries.map(({ merchant, count }) => (
+                  <button
+                    key={merchant}
+                    disabled={isBusy}
+                    type="button"
+                    onClick={() => handleSelectMerchantToRename(merchant)}
+                    className={`min-w-0 max-w-full break-words rounded-2xl border px-3 py-2 text-left text-xs font-black leading-snug transition-colors ${
+                      selectedMerchantToRename === merchant
+                        ? 'border-amber-400/25 bg-amber-500/12 text-amber-100'
+                        : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {merchant} · {count} 筆
+                  </button>
+                ))}
                 {hasMoreMerchants && (
                   <button
                     type="button"
                     onClick={() => setVisibleMerchantCount((current) => current + MERCHANT_PAGE_SIZE)}
-                    className={`${sectionSecondaryButtonClassName} mt-4 w-full sm:w-auto`}
+                    className={`${sectionSecondaryButtonClassName} w-full [overflow-anchor:none]`}
                   >
                     載入更多商家
                   </button>
                 )}
-              </>
+              </div>
             ) : (
               <div className="mt-4 rounded-2xl border border-white/10 bg-[#0f1321] px-4 py-6 text-center text-sm text-slate-400">
                 找不到符合條件的商家。
