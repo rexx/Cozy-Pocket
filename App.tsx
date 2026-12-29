@@ -5,7 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
-import { readAppHistory, type AppHistoryState } from './appHistory';
+import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
@@ -585,13 +585,13 @@ const App: React.FC = () => {
 
   const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: 'home' | 'settings') => {
     const currentState = window.history.state as AppHistoryState | null;
-    const hasAppHistory = Boolean(currentState && currentState.view && currentState.view !== fallbackView);
-
-    if (hasAppHistory && window.history.length > 1) {
+    if (canGoBackInApp(currentState, window.history.length, browserNavigation())) {
       window.history.back();
       return;
     }
 
+    // With no parent entry, pushing the fallback would make Back reopen the child.
+    isApplyingHistoryRef.current = true;
     if (fallbackSyncReturnView) {
       setSyncReturnView(fallbackSyncReturnView);
     }
@@ -914,6 +914,7 @@ const App: React.FC = () => {
       return;
     }
 
+    nextState.previousAppEntry = browserNavigation()?.currentEntry?.key ?? true;
     window.history.pushState(nextState, '');
   }, [activeView, syncReturnView]);
 
