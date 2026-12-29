@@ -16,12 +16,12 @@
 
 - 🔴 [#11 非首頁頁面與交易表單 Lazy Loading](https://github.com/rexx/Cozy-Pocket/pull/11)：已完成載入策略及首屏／預快取量測，待整合最新 main、實機離線啟動和更新驗收。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)、[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
 - 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。待整合最新 main；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
-- 🟡 [#18 商家大分類篩選、商家與 Tag 收合搜尋及編輯互動](https://github.com/rexx/Cozy-Pocket/pull/18)：已有 Preview，待最新 main 整合複審及合併。
 - 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已有 Preview，待 #18 合併後整合及驗收。
 - 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；最新修正 CI 通過，待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
 
 ## 已合併（待驗收或發布，不重做）
 
+- 🟡 [#18 商家大分類篩選、商家與 Tag 收合搜尋及編輯互動](https://github.com/rexx/Cozy-Pocket/pull/18)：Preview 已驗收，合併後待正式發布。（計劃：[management-filters.md](docs/todo-references/management-filters.md)）
 ### 通知與互動體驗
 
 - 🟡 #1、#7 全域 Toast 長訊息、顯示時間及進出動畫已實作並部署；保留長短文案及連續觸發的驗收紀錄。（計劃：[toast-resilience.md](docs/todo-references/toast-resilience.md)）

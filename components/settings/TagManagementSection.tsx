@@ -1,7 +1,10 @@
 import type { Reviewed } from '../../services/managementWriteService';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
+import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2, X } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
+import { useManagementPreview } from './useManagementPreview';
+import ManagementSearch from './ManagementSearch';
+import { matchesListSearch } from '../../services/managementFilters';
 import { TagReplacementPreview, TagUsageSummary, normalizeTag, splitTags } from '../../services/tagService';
 import TransactionItem from '../TransactionItem';
 import SettingsSection, {
@@ -67,7 +70,7 @@ const submittingLabel: Record<TagReplacementPreview['operation'], string> = {
 };
 
 const TagChipList: React.FC<{ tags: string[] }> = ({ tags }) => (
-  <span className="inline-flex flex-wrap items-center gap-1.5 align-middle">
+  <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
     {tags.map((tag) => (
       <span
         key={tag}
@@ -91,11 +94,18 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   onNotify,
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
+  const [query, setQuery] = useState<string | null>(null);
+  const searchTerm = normalizeTag(query ?? '');
+  const filteredTags = searchTerm ? tagSummaries.filter(({ tag }) => matchesListSearch(tag, searchTerm)) : tagSummaries;
   const [selectedTag, setSelectedTag] = useState('');
-  const [replacementInput, setReplacementInput] = useState('');
-  const [preview, setPreview] = useState<Reviewed<TagReplacementPreview> | null>(null);
-  const [previewLoadingFor, setPreviewLoadingFor] = useState<'replacement' | 'removal' | null>(null);
+  const [tagDraft, setTagDraft] = useState<string | null>(null);
+  const replacementInput = tagDraft ?? '';
+  const editing = tagDraft !== null;
+  const editLabel = editing ? '取消編輯 Tag' : '編輯 Tag';
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { preview, loading: previewLoadingFor, run, clear } = useManagementPreview<Reviewed<TagReplacementPreview>>(
+    tagSummaries, isSubmitting, selectedTag, replacementInput, setStatus,
+  );
   const [tagTransactions, setTagTransactions] = useState<Transaction[]>([]);
   const [isTagTransactionsLoading, setIsTagTransactionsLoading] = useState(false);
   const [scrollResetToken, setScrollResetToken] = useState(0);
@@ -115,8 +125,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     const hasSelectedTag = tagSummaries.some(({ tag }) => tag === normalizedSelectedTag);
     if (!hasSelectedTag) {
       setSelectedTag('');
-      setReplacementInput('');
-      setPreview(null);
+      setTagDraft(null);
       setTagTransactions([]);
     }
   }, [isSubmitting, selectedTag, tagSummaries]);
@@ -202,9 +211,8 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     const willSwitchTag = currentTagKey !== nextTagKey;
 
     setSelectedTag(nextSelectedTag);
-    setReplacementInput('');
-    setPreview(null);
-    setPreviewLoadingFor(null);
+    setTagDraft(null);
+    clear();
     setIsSubmitting(false);
     if (!nextSelectedTag || willSwitchTag) {
       setTagTransactions([]);
@@ -218,28 +226,10 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   };
 
   const handleReplacementInputChange = (value: string) => {
-    setReplacementInput(value);
+    setTagDraft(value);
     // The confirm button is shared, so any stale preview has to go: the text
     // on screen must always describe what confirming would actually do.
-    setPreview(null);
-  };
-
-  const runPreview = async (replacementTags: string[], source: 'replacement' | 'removal') => {
-    try {
-      setPreviewLoadingFor(source);
-      setStatus({ type: 'idle', message: '' });
-      setPreview(null);
-      const result = await onPreviewTagReplacement(selectedTag, replacementTags);
-      setPreview(result);
-      if (result.affectedCount === 0) {
-        setStatus({ type: 'warning', message: '預覽結果為 0 筆，無法執行' });
-      }
-    } catch (err: any) {
-      setPreview(null);
-      setStatus({ type: 'error', message: err.message || 'Tag 預覽失敗' });
-    } finally {
-      setPreviewLoadingFor(null);
-    }
+    clear();
   };
 
   const handlePreviewReplacement = async () => {
@@ -248,32 +238,28 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     // through to a removal preview wearing a rename label.
     const replacementTags = splitTags(replacementInput);
     if (replacementTags.length === 0) {
-      setPreview(null);
+      clear();
       setStatus({ type: 'warning', message: '請輸入新的 tag 名稱' });
       return;
     }
 
-    await runPreview(replacementTags, 'replacement');
+    await run('replacement', () => onPreviewTagReplacement(selectedTag, replacementTags));
   };
 
   const handlePreviewRemoval = async () => {
-    await runPreview([], 'removal');
+    await run('removal', () => onPreviewTagReplacement(selectedTag, []));
   };
 
-  const handleConfirm = async () => {
-    if (!preview || preview.affectedCount === 0) {
-      setStatus({ type: 'warning', message: '請先預覽受影響筆數後再執行' });
-      return;
-    }
-
+  const handleConfirm = async (reviewed: Reviewed<TagReplacementPreview>) => {
     try {
       setIsSubmitting(true);
       setStatus({ type: 'idle', message: '' });
-      const result = await onReplaceTag(preview);
+      const result = await onReplaceTag(reviewed);
       await onDataChange();
       // A rename leaves a single successor tag worth keeping selected; a split
       // or a removal has no single target left to point at.
       const isRename = result.operation === 'rename';
+      if (isRename && !matchesListSearch(result.replacementTags[0], searchTerm)) setQuery('');
       resetTagState(isRename ? result.replacementTags[0] : '');
       // Every completed operation shrinks the panel and puts the result message
       // at the top, so the view goes back there regardless of which one ran.
@@ -292,7 +278,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
       );
     } catch (err: any) {
-      setPreview(null);
+      clear();
       setStatus({ type: 'error', message: err.message || 'Tag 更新失敗' });
     } finally {
       setIsSubmitting(false);
@@ -311,14 +297,28 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
       ) : (
         <>
           <div ref={tagListPanelRef} className={sectionPanelClassName}>
-            <p className={`${sectionLabelClassName} mb-3`}>Select Tag</p>
-            <div className="flex flex-wrap gap-2">
-              {tagSummaries.map(({ tag, count }) => (
+            <ManagementSearch
+              label="Tag"
+              query={query}
+              onChange={next => {
+                if ((next ?? '') !== (query ?? '')) handleSelectTag('');
+                setQuery(next);
+              }}
+              disabled={isBusy}
+            >
+              <p className={sectionLabelClassName}>Select Tag</p>
+            </ManagementSearch>
+            {filteredTags.length === 0 && (
+              <p role="status" className="mt-4 text-sm text-slate-400">找不到符合條件的 Tag。</p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {filteredTags.map(({ tag, count }) => (
                 <button
                   key={tag}
+                  disabled={isBusy}
                   type="button"
                   onClick={() => handleSelectTag(tag)}
-                  className={`rounded-full border px-3 py-2 text-xs font-black transition-colors ${
+                  className={`min-w-0 max-w-full wrap-anywhere rounded-full border px-3 py-2 text-xs font-black transition-colors ${
                     selectedTag === tag
                       ? 'border-cyan-400/25 bg-cyan-500/12 text-cyan-100'
                       : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
@@ -333,14 +333,27 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
           {resultStatusMessage}
 
           {selectedTag ? (
-            <div className={`${sectionPanelClassName} space-y-4`}>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className={sectionLabelClassName}>Current Tag</label>
-                  <div className="rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
-                    #{selectedTag}
-                  </div>
+            <div className={`${sectionPanelClassName} space-y-4 wrap-anywhere`}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={sectionLabelClassName}>Current Tag</span>
+                  <button
+                    type="button"
+                    aria-label={editLabel}
+                    title={editLabel}
+                    aria-expanded={editing}
+                    disabled={isBusy}
+                    onClick={() => editing ? handleSelectTag(selectedTag) : setTagDraft('')}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    {editing ? <X size={19} /> : <PencilLine size={19} />}
+                  </button>
                 </div>
+                <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
+                  #{selectedTag}
+                </div>
+              </div>
+              {editing && (
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Tags</label>
                   <div className="relative">
@@ -349,39 +362,38 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                       type="text"
                       value={replacementInput}
                       onChange={(e) => handleReplacementInputChange(e.target.value)}
+                      aria-label="新的 Tag"
                       placeholder="輸入新的 tag，用空白分隔可拆成多個"
                       className={`${sectionInputClassName} pl-10`}
                       disabled={isBusy}
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void handlePreviewReplacement()}
+                    disabled={isReplacementPreviewDisabled}
+                    className={`${sectionCyanButtonClassName} w-full`}
+                  >
+                    <Eye size={16} />
+                    {previewLoadingFor === 'replacement' ? '預覽中...' : '預覽影響筆數'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePreviewRemoval()}
+                    disabled={isBusy}
+                    title={`移除 #${selectedTag}`}
+                    aria-label={`預覽移除 Tag #${selectedTag}`}
+                    className={`${sectionRedButtonClassName} w-full`}
+                  >
+                    {previewLoadingFor === 'removal' ? (
+                      <LoaderCircle size={16} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={16} />
+                    )}
+                    預覽移除 Tag
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handlePreviewReplacement()}
-                  disabled={isReplacementPreviewDisabled}
-                  className={`${sectionCyanButtonClassName} flex-1`}
-                >
-                  <Eye size={16} />
-                  {previewLoadingFor === 'replacement' ? '預覽中...' : '預覽影響筆數'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handlePreviewRemoval()}
-                  disabled={isBusy}
-                  title={`移除 #${selectedTag}`}
-                  aria-label={`移除 #${selectedTag}`}
-                  className={`${sectionRedButtonClassName} aspect-square shrink-0 px-0`}
-                >
-                  {previewLoadingFor === 'removal' ? (
-                    <LoaderCircle size={16} className="animate-spin" />
-                  ) : (
-                    <Trash2 size={16} />
-                  )}
-                </button>
-              </div>
+              )}
 
               {preview && (
                 <SettingsFeedbackCard
@@ -420,7 +432,11 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                 <div className="grid grid-cols-1 gap-3">
                   <button
                     type="button"
-                    onClick={() => void handleConfirm()}
+                    onClick={() => void run(
+                      'confirm',
+                      () => onPreviewTagReplacement(selectedTag, preview.replacementTags),
+                      handleConfirm,
+                    )}
                     disabled={preview.affectedCount === 0 || isBusy}
                     className={isRemovePreview ? sectionRedButtonClassName : sectionEmeraldButtonClassName}
                   >
@@ -444,7 +460,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
               {inlineFeedbackMessage}
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={sectionLabelClassName}>Related Transactions</p>
                   <span className="text-xs font-bold text-slate-400">
                     #{selectedTag} · {tagTransactions.length} 筆
