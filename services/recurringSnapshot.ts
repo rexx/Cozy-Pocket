@@ -10,6 +10,7 @@ export type Snapshot = Pick<Book, 'zone' | 'rules' | 'revision' | 'receipts' | '
 export interface Link {
   id: string;
   epoch: number;
+  overhead?: number;
   released: boolean;
   retryClaim?: boolean;
   revision: number;
@@ -60,6 +61,11 @@ export function snapshot(b: Book | Snapshot): Snapshot {
     }
   }
   return { zone, revision, rules, receipts, receiptCount, removed, proofs };
+}
+
+// Include the server envelope and retired writers. Reserve space for handoff.
+export function capacity(book: Book) {
+  return JSON.stringify(snapshot(book)).length + (book.link?.overhead ?? 256);
 }
 
 export function follows(old: Snapshot, next: Snapshot) {

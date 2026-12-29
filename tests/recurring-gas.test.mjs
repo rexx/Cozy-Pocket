@@ -56,3 +56,16 @@ test('missing transactions, oversized or corrupt state cannot authorize handoff'
   sheet.getRange().setValue('null');
   expect(() => run('read')).toThrow(/Incomplete/);
 });
+
+test('preflight leaves ownership intact and a fence rejects delayed release', () => {
+  const { run, data } = fixture();
+  const receipts = { [randomUUID() + '/2026-01-01']: '1700000000000' };
+  const missing = { ...data, revision: 2, receiptCount: 1, receipts };
+  expect(() => run('preflight', { data: missing })).toThrow(/Unverified/);
+  expect(run('preflight')).toMatchObject({ epoch: 1, mine: true, released: false });
+  expect(() => run('fence', { writer: randomUUID() })).toThrow();
+  expect(run('fence')).toMatchObject({ epoch: 2, mine: true });
+  expect(() => run('release')).toThrow(/Refresh/);
+  expect(run('release', { epoch: 2 }).released).toBe(true);
+  expect(() => run('fence', { epoch: 3 })).toThrow();
+});

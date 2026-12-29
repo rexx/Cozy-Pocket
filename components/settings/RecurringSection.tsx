@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { SUPPORTED_CURRENCIES } from '../../constants';
 import { dates, pending, type Template, type Rule } from '../../services/recurrence';
+import { capacity } from '../../services/recurringSnapshot';
 import { syncRules } from '../../services/recurringCloud';
 import { applyAction, categories, type Book } from '../../services/recurringService';
 import { confirmAction } from '../../services/dialogService';
@@ -27,8 +28,9 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
   if (data.error) return <p role="alert" className={panel}>{data.error}</p>;
   const { book, today } = data;
   const reader = !!book?.link?.reader;
-  async function sync(claim = false) {
-    try { setMessage(await syncRules(claim)); }
+  const used = book ? capacity(book) : 0;
+  async function sync(claim = false, mode?: 'release' | 'cancel') {
+    try { setMessage(await syncRules(claim, mode && book ? { mode, book } : undefined)); }
     catch { setMessage('同步未完成，請核對原雲端設定、GAS 版本與交易。交接前須補送並拉取相關年度，確認版本無衝突後重試。'); }
   }
 
@@ -37,7 +39,11 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
     setBusy(true);
     setMessage('');
     try { await task(); }
-    catch {
+    catch (error) {
+      if (error instanceof Error && error.message === 'Recurring capacity') {
+        setMessage('容量不足，未寫入。請暫停新增與入帳，備份並聯絡維護者擴充儲存。');
+        return;
+      }
       window.dispatchEvent(new Event('cozy:check-owner'));
       setMessage('未能完成，請核對最新清單後重試。');
     }
@@ -45,7 +51,7 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
   }
   function act(snapshot: Book, action: Parameters<typeof applyAction>[1], title?: string, text?: string) {
     void run(async () => {
-      if (title && !await confirmAction({ title, text, tone: ['delete','retire'].includes(action.kind) ? 'danger' : 'default' })) return;
+      if (title && !await confirmAction({ title, text, tone: action.kind === 'delete' ? 'danger' : 'default' })) return;
       const result = await applyAction(snapshot, action);
       if (action.kind === 'save') setDraft(undefined);
       if (result === 'posted') {
@@ -63,7 +69,9 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
   const status = message && <p role="status" className="rounded-xl bg-cyan-500/10 p-3 text-sm text-cyan-100">{message}</p>;
   const controls = <div className={panel}>
     <p className="text-sm leading-relaxed text-slate-300">
-      {book?.retired ? '本機已永久停止執行。請完成同步，再到新機核對。'
+      {book?.releasing ? '交接結果待確認，本機暫停執行。同步規則可核對或重試釋出。取消須連線核對，若已釋出便無法恢復。'
+        : book?.legacy ? '舊版規則暫停執行。請同步核對原雲端紀錄，版本不符時請保留資料並聯絡維護者。'
+        : book?.retired ? '本機已永久停止執行。請到新機核對。'
         : reader ? '唯讀副本 · 同步後更新。若舊機遺失或尚未停止，不可接手。'
         : book?.link ? '本機執行 · ' + book.zone : '請先設定同步網址與權杖，並使用支援規則的 GAS。舊版規則請先從原機同步。舊機遺失時請勿指定新裝置。'}
     </p>
@@ -71,14 +79,18 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
       book?.link && book.revision !== book.link.revision ? '本機變更待同步' : '交易與規則分開同步。收到入帳紀錄後，請另拉取該年度交易。唯讀副本可能落後。'}</p>
     <div className={actions}>
       <button disabled={busy || offline} className={button} onClick={() => void run(() => sync())}>同步規則</button>
+      {book?.releasing && <button disabled={busy || offline} className={button}
+        onClick={() => void run(() => sync(false, 'cancel'))}>核對並取消交接</button>}
       {(!book || (reader && (book.link?.released || book.link?.retryClaim))) &&
         <button className={button} disabled={busy || offline} onClick={() => void run(async () => {
           if (await confirmAction({ title: '指定此裝置？', text: '請確認舊機已停止且同步完成。不得在不同雲端另建相同規則。' })) await sync(true);
         })}>{book ? '核對並接手' : '指定此裝置'}</button>}
     </div>
+    {book && <p className="mt-2 text-xs text-slate-300">規則庫約 {used} / 45,000 字元</p>}
+    {used >= 38000 && <p role="alert" className="text-sm text-amber-200">容量將滿。請先同步、備份交易和設定，暫停新增與入帳，請維護者擴充容量。勿清除歷史。</p>}
     {status}
   </div>;
-  if (!book || book.retired) return controls;
+  if (!book || book.retired || book.releasing || book.legacy) return controls;
 
   if (draft) {
     const t = draft.template;
@@ -153,6 +165,11 @@ export default function RecurringSection({ currency, onDataChange, onSync, offli
         <button className={button} disabled={busy} onClick={() => act(book,{ kind:'delete', id:rule.id },'刪除規則？','待確認項目將移除，已入帳交易會保留。')}>刪除</button>
       </div>}
     </div>)}
-    {!reader && <button className="py-4 text-sm text-rose-300" disabled={busy} onClick={() => act(book,{ kind:'retire' },'永久停止此裝置？','本機規則將無法再執行。停止後請同步規則。若交易缺漏或版本不符，交接會被阻擋。')}>換機前永久停止執行</button>}
+    {!reader && <button className="py-4 text-sm text-rose-300" disabled={busy || offline || !book.link} onClick={() => void run(async () => {
+      if (await confirmAction({ title: '永久停止此裝置？', tone: 'danger',
+        text: '將先核對本機和雲端交易。核對失敗不會停止。送出後若未收到回覆，本機將暫停至連線核對。' })) {
+        await sync(false, 'release');
+      }
+    })}>換機前永久停止執行</button>}
   </div>;
 }

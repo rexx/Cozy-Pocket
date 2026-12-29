@@ -1,5 +1,5 @@
 import { snapshot, type Snapshot } from './recurringSnapshot';
-import { BOOK, type Book } from './recurringService';
+import { BOOK, bookKey, books, readBook, type Book } from './recurringService';
 import { channel } from '../channel';
 import { format } from 'date-fns';
 import { db, type AppSetting } from '../db';
@@ -70,10 +70,10 @@ export const buildSettingsBackup = async (
     schemaVersion: SETTINGS_BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     dbVersion: db.verno,
-    settings: storedSettings.filter((setting) => !excludedKeys.has(setting.key)),
+    settings: storedSettings.filter((setting) => typeof setting.key === 'string' && !excludedKeys.has(setting.key)),
   };
 
-  const book = storedSettings.find(row => row.key === BOOK)?.value;
+  const book = await readBook();
   if (book) backup.recurring = snapshot(book);
   if (options.includePullReports) {
     backup.pullReports = await db.pullReports.toArray();
@@ -182,14 +182,14 @@ export const restoreSettingsBackup = async (
   backup: SettingsBackupFile
 ): Promise<SettingsBackupRestoreResult> => {
   if (channel) throw new Error('測試版不支援還原設定');
-  if (backup.settings.some(entry => entry.key === BOOK)) throw new Error('無法還原裝置專用紀錄');
+  if (backup.settings.some(entry => typeof entry.key !== 'string' || entry.key === BOOK)) throw new Error('無法還原裝置專用紀錄');
   await db.transaction('rw', db.settings, async () => {
     if (backup.recurring) {
-      if (await db.settings.get(BOOK)) throw new Error('已有規則紀錄，為避免覆蓋請在空白裝置還原');
+      if (await readBook()) throw new Error('已有規則紀錄，為避免覆蓋請在空白裝置還原');
       const data = snapshot(backup.recurring);
       const value: Book = { ...data, owner: '', retired: false,
         link: { reader: true, id: '', epoch: 0, endpoint: '', revision: 0, released: false } };
-      await db.settings.add({ key: BOOK, value });
+      await books().add({ key: bookKey(), value });
     }
     if (backup.settings.length) await db.settings.bulkPut(backup.settings);
   });

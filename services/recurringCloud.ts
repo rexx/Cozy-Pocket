@@ -1,20 +1,22 @@
 import { db } from '../db';
-import { BOOK, DEVICE, recurringConfig, writerSlot, accessError, type Book } from './recurringService';
+import { BOOK, bookKey, books, readBook, DEVICE, recurringConfig, writerSlot, accessError, type Book } from './recurringService';
 import { follows, proof, snapshot, type Snapshot } from './recurringSnapshot';
 
 interface Remote {
   id: string;
   epoch: number;
+  overhead?: number;
   mine: boolean;
   released: boolean;
   data: Snapshot;
 }
 
-export async function syncRules(claim = false): Promise<string> {
+export async function syncRules(claim = false, handoff?: { mode: 'release' | 'cancel'; book: Book }): Promise<string> {
   if (!navigator.onLine || !navigator.locks) throw Error('Online secure context required');
   return navigator.locks.request('cozy-recurring-sync', async () => {
-    const stored = await db.settings.get(BOOK);
-    const local: Book | undefined = stored?.value;
+    let local = await readBook();
+    if (handoff && (!local?.link || local.link.reader || local.retired || local.legacy ||
+        JSON.stringify(local) !== JSON.stringify(handoff.book))) throw Error('Stale handoff');
     const { apiUrl: endpoint, token } = await recurringConfig();
     const link = local?.link;
     const reader = !!link?.reader;
@@ -38,7 +40,9 @@ export async function syncRules(claim = false): Promise<string> {
         signal: AbortSignal.timeout(25000) });
       const result = await res.json();
       if (!res.ok || result.status !== 'success' || result.protocol !== 1) throw Error('Unsupported or rejected');
+      if (op === 'preflight' && result.ready !== true) throw Error('Missing preflight');
       const r = result.book;
+      if (r && r.overhead !== undefined && (!Number.isSafeInteger(r.overhead) || r.overhead < 0)) throw Error('Invalid capacity');
       if (r === null && op === 'read') return null;
       if (typeof r?.id !== 'string' || !r.id || !Number.isSafeInteger(r.epoch) || r.epoch < 1
           || !Array.isArray(r.data?.removed) || !r.data.proofs || typeof r.mine !== 'boolean' ||
@@ -47,7 +51,7 @@ export async function syncRules(claim = false): Promise<string> {
     }
 
     // A stale or partial success response must never replace unsent local changes.
-    async function write(op: 'init' | 'put' | 'claim' | 'release', data: Snapshot, prior?: Remote) {
+    async function write(op: 'init' | 'put' | 'claim' | 'release' | 'fence', data: Snapshot, prior?: Remote) {
       const cas = prior ? { id: prior.id, epoch: prior.epoch, base: prior.data.revision } : {};
       const reply = await call(op, op === 'claim' ? cas : { ...cas, data });
       const epoch = prior ? prior.epoch + Number(op !== 'put') : 1;
@@ -60,6 +64,12 @@ export async function syncRules(claim = false): Promise<string> {
     let remote = await call('read');
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     let enable = false;
+    let retired = !!local?.retired;
+    if (handoff && !remote) throw Error('Missing cloud');
+    // A string-keyed legacy backup can have been rolled back. Never turn it
+    // into a writer without matching the existing authority and history.
+    if (local?.legacy && !reader && (!link || !remote?.mine || remote.epoch !== link.epoch ||
+        JSON.stringify(snapshot(local)) !== JSON.stringify(remote.data))) throw Error('Unverified legacy history');
     if (!remote) {
       if (link || local?.retired) throw Error('Missing remote history');
       if (!claim && !local) return '雲端尚無規則，確認舊裝置未執行後才能指定。';
@@ -71,14 +81,37 @@ export async function syncRules(claim = false): Promise<string> {
     } else {
       if (link && ((link.id && link.id !== remote.id) || link.epoch > remote.epoch)) throw Error('Cloud mismatch');
       if (local && !reader) {
-        if (local.retired && link && remote.epoch > link.epoch) {
-          return '此裝置已停止，雲端已釋出執行權。';
+        if (local.retired) return '此裝置已停止執行。';
+        const data = snapshot(local);
+        if (local.releasing && link && remote.epoch > link.epoch) {
+          if (!follows(data, remote.data)) throw Error('Divergent handoff');
+          // An acknowledged fence can also be recovered after a lost response.
+          retired = !remote.mine;
+        } else {
+          if (!remote.mine || (link && link.epoch !== remote.epoch) || !follows(remote.data, data)) {
+            throw Error('Writer conflict');
+          }
+          if (local.releasing && handoff?.mode === 'cancel') {
+            remote = await write('fence', data, remote);
+          } else if (local.releasing || handoff?.mode === 'release') {
+            await verifyLocal(data);
+            if (!local.releasing) {
+              remote = await write('put', data, remote);
+              await call('preflight', { id: remote.id, epoch: remote.epoch, base: data.revision, data });
+              const pending = { ...local, releasing: true };
+              await db.transaction('rw', db.settings, db.transactions, async () => {
+                await checkCurrent();
+                await verifyLocal(data);
+                await books().put({ key: bookKey(), value: pending });
+              });
+              local = pending;
+            }
+            remote = await write('release', data, remote);
+            retired = true;
+          } else {
+            remote = await write('put', data, remote);
+          }
         }
-        if (!remote.mine || (link && link.epoch !== remote.epoch) || !follows(remote.data, snapshot(local))) {
-          throw Error('Writer conflict');
-        }
-        if (local.retired) await verifyLocal(local);
-        remote = await write(local.retired ? 'release' : 'put', snapshot(local), remote);
       } else {
         if (local && !follows(snapshot(local), remote.data)) throw Error('History conflict');
         if (claim && (remote.released || remote.mine)) {
@@ -94,22 +127,25 @@ export async function syncRules(claim = false): Promise<string> {
     const readOnly = !enable && (!local || reader);
     const owner = enable ? crypto.randomUUID() : local?.owner || '';
     const next: Book = {
-      ...result.data, owner, retired: !!local?.retired,
-      link: { id: result.id, epoch: result.epoch, revision: result.data.revision,
+      ...result.data, owner, retired,
+      link: { overhead: result.overhead, id: result.id, epoch: result.epoch, revision: result.data.revision,
         endpoint, released: result.released, reader: readOnly, retryClaim: readOnly && result.mine },
     };
+    async function checkCurrent() {
+      const current = await recurringConfig();
+      if (JSON.stringify(await readBook()) !== JSON.stringify(local) || current.apiUrl !== endpoint ||
+          current.token !== token || localStorage.getItem(DEVICE) !== marker ||
+          localStorage.getItem(slot) !== writer) throw Error('Local state changed');
+    }
     try {
       await db.transaction('rw', db.settings, db.transactions, async () => {
-        const now = await db.settings.get(BOOK);
-        const current = await recurringConfig();
-        if (JSON.stringify(now?.value) !== JSON.stringify(local) || current.apiUrl !== endpoint ||
-            current.token !== token || localStorage.getItem(DEVICE) !== marker ||
-            localStorage.getItem(slot) !== writer) throw Error('Local state changed');
+        await checkCurrent();
         if (enable) {
           await verifyLocal(result.data);
           localStorage.setItem(DEVICE, owner);
         }
-        await db.settings.put({ key: BOOK, value: next });
+        await books().put({ key: bookKey(), value: next });
+        if (local?.legacy) await db.settings.delete(BOOK);
       });
     } catch (e) {
       if (enable && localStorage.getItem(DEVICE) === owner) localStorage.removeItem(DEVICE);

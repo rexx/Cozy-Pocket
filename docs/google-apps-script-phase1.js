@@ -408,6 +408,7 @@ function recurringExchange(ss, req) {
   const key = typeof req.writer === 'string' && req.writer.length === 36
     ? Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, req.writer)) : '';
   const reply = () => ({ status: 'success', protocol: 1, book: state ? {
+    overhead: JSON.stringify(state).length - JSON.stringify(state.data).length,
     id: state.id, epoch: state.epoch, released: !state.holder, data: state.data,
     mine: !!key && state.holder === key,
   } : null });
@@ -420,7 +421,20 @@ function recurringExchange(ss, req) {
   } else {
     if (!state || state.id !== req.id || state.epoch !== req.epoch ||
         state.data.revision !== req.base) throw Error('Refresh required');
-    if (req.op === 'claim') {
+    if (req.op === 'preflight') {
+      if (state.holder !== key) throw Error('Not writer');
+      validateRecurring(state.data, req.data);
+      verifyRecurringRows(ss, req.data);
+      const released = { ...state, data: req.data, epoch: state.epoch + 1,
+        holder: '', retired: state.retired.concat(key) };
+      if (JSON.stringify(released).length + key.length > 45000) throw Error('Recurring capacity exceeded');
+      return { ...reply(), ready: true };
+    }
+    if (req.op === 'fence') {
+      // Invalidate even a delayed release before permitting local writes again.
+      if (state.holder !== key) throw Error('Not writer');
+      state.epoch++;
+    } else if (req.op === 'claim') {
       if (state.holder || state.retired.includes(key)) throw Error('Not released');
       verifyRecurringRows(ss, state.data);
       state.holder = key;

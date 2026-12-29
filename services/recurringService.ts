@@ -1,5 +1,5 @@
 import { storageKey, staging, preview, readTestSheet, testSheetKey } from '../channel';
-import { proof, type Link } from './recurringSnapshot';
+import { capacity, proof, type Link } from './recurringSnapshot';
 import type { Transaction } from '../types';
 import { db } from '../db';
 import { formatReadableDateTime } from '../time';
@@ -7,6 +7,16 @@ import { localDay, occurrence, pending, validSchedule, type Rule, type Template,
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, SUPPORTED_CURRENCIES } from '../constants';
 
 export const BOOK = 'cozy.recurring.v1';
+// Old JSON restores accept only string keys. An array key is distinct in
+// IndexedDB and shares the existing settings + transactions atomic commit.
+export const bookKey = () => [BOOK];
+export const books = () => db.table<{ key: string[]; value: Book }, string[]>('settings');
+export async function readBook() {
+  const row = await books().get(bookKey());
+  if (row) return row.value;
+  const legacy = await db.settings.get(BOOK);
+  return legacy ? { ...legacy.value, legacy: true } as Book : undefined;
+}
 export const DEVICE = storageKey('cozy.recurring.owner');
 export const writerSlot = (endpoint: string) => storageKey('cozy.recurring.writer.' + endpoint);
 
@@ -22,6 +32,8 @@ export interface Book {
   zone: string;
   revision: number;
   retired: boolean;
+  releasing?: boolean;
+  legacy?: boolean;
   rules: Rule[];
   receipts: Receipts;
   receiptCount: number;
@@ -49,7 +61,6 @@ export function accessError(book?: Book) {
 
 type Action =
   | { kind: 'save'; template: Template; id?: string }
-  | { kind: 'retire' }
   | { kind: 'toggle' | 'delete'; id: string }
   | { kind: 'post' | 'skip'; id: string; day: string };
 
@@ -63,8 +74,8 @@ function checkTemplate(t: Template) {
 // The read, ownership/version checks, insert and receipt share one writer lock.
 export async function applyAction(snapshot: Book, action: Action) {
   return db.transaction('rw', db.settings, db.transactions, async () => {
-    const book: Book | undefined = (await db.settings.get(BOOK))?.value;
-    if (!book || book.owner !== snapshot.owner || accessError(book)) throw Error('Owner mismatch');
+    const book = (await books().get(bookKey()))?.value;
+    if (!book || book.releasing || book.owner !== snapshot.owner || accessError(book)) throw Error('Owner mismatch');
     const endpoint = (await recurringConfig()).apiUrl;
     if ((endpoint && !book.link) || (book.link && endpoint !== book.link.endpoint)) throw Error('Endpoint changed');
     const today = localDay();
@@ -72,9 +83,7 @@ export async function applyAction(snapshot: Book, action: Action) {
     if (key && Object.hasOwn(book.receipts, key)) return 'processed';
     if (book.revision !== snapshot.revision) throw Error('Stale selection');
     const rule = 'id' in action && book.rules.find(r => r.id === action.id);
-    if (action.kind === 'retire') {
-      book.retired = true;
-    } else if (action.kind === 'save') {
+    if (action.kind === 'save') {
       const t = action.template;
       checkTemplate(t);
       if (action.id) {
@@ -119,7 +128,8 @@ export async function applyAction(snapshot: Book, action: Action) {
     }
     if (accessError(book) && !book.retired) throw Error('Assignment changed');
     book.revision++;
-    await db.settings.put({ key: BOOK, value: book });
+    if (capacity(book) > 44900) throw Error('Recurring capacity');
+    await books().put({ key: bookKey(), value: book });
     return action.kind === 'post' ? 'posted' : 'saved';
   });
 }

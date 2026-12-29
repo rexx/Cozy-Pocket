@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { db } from '../db';
-import { BOOK, accessError, type Book } from '../services/recurringService';
+import { readBook, accessError, type Book } from '../services/recurringService';
 import { dayInZone } from '../services/recurringSnapshot';
 import { localDay, pending } from '../services/recurrence';
 
@@ -15,16 +14,16 @@ export function useRecurringBook() {
         if (!loaded) return;
         const today = current?.link?.reader ? dayInZone(current.zone) : localDay();
         const error = current?.link?.reader || current?.retired ? '' : accessError(current);
-        const count = error || current?.retired ? 0 : current?.rules.reduce((n, r) => n + pending(r, current!.receipts, today).length, 0) ?? 0;
+        const count = error || current?.releasing || current?.legacy || current?.retired ? 0 : current?.rules.reduce((n, r) => n + pending(r, current!.receipts, today).length, 0) ?? 0;
         setData({ book: current, today, error, count });
       } catch {
         setData({ today: '', error: '無法驗證本機紀錄，請重新載入', count: 0 });
       }
     };
     let timer: number | undefined;
-    const sub = liveQuery(() => db.settings.get(BOOK)).subscribe({
+    const sub = liveQuery(readBook).subscribe({
       next(row) {
-        current = row?.value;
+        current = row;
         loaded = true;
         window.clearInterval(timer);
         if (current && !current.retired) timer = window.setInterval(refresh, 60000);
