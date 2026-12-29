@@ -192,6 +192,7 @@ this.version(2).stores({
 │  ├─ 同步狀態
 │  └─ 同步紀錄
 ├─ Tag 管理（設定子頁）
+│  └─ 標籤詳情
 ├─ 商家管理（設定子頁）
 │  └─ 商家詳情
 ├─ 匯入匯出（設定子頁）
@@ -220,7 +221,7 @@ this.version(2).stores({
 *   `同步設定`：`components/settings/SyncSection.tsx`（年度雲端同步 dialog 為 `components/settings/PullYearDialog.tsx`）
 *   `Tag 管理`：`components/settings/TagManagementSection.tsx`
 *   `商家管理`：`components/settings/MerchantManagementSection.tsx`
-*   `商家詳情`：`components/MerchantDetailPage.tsx`
+*   `商家詳情`、`標籤詳情`：`components/TransactionSummaryPage.tsx`
 *   `匯入匯出`：`components/settings/ImportExportSection.tsx`
 *   `開發工具`：`components/settings/DangerZoneSection.tsx`
 
@@ -305,6 +306,7 @@ this.version(2).stores({
 *   按 Enter、以空格分隔輸入，或直接點畫面其他區域讓輸入框失焦時，未確認的片段仍照舊被提交成 tag。
 
 ### 6.10 Tag 管理
+*   選取 Tag 後按「查看標籤詳情」，依完整標籤比對，每筆交易只計一次。收支按幣別分列，另顯示最近六個有交易月份、分類和付款方式筆數及最近十筆可編輯交易。返回時保留選取與捲動位置，若最後一筆已移出則提示重選。
 *   「資料與設定」改為獨立頁面，從首頁右上角進入，左上角返回首頁。
 *   「資料與設定」頁提供 Tag 管理區塊，可查看目前所有 tag 與各自使用筆數。
 *   Tag 清單依使用筆數由多到少排序，同筆數時依 tag 名稱的 code point 順序排列，與 `tags` 欄位的儲存順序使用同一套比較規則。

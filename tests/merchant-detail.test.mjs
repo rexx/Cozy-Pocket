@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { getTransactionsByMerchant } from '../services/merchantService';
-import { summarizeMerchant } from '../services/statsService';
+import { summarizeTransactions } from '../services/statsService';
 
 const tx = (month, amount, currency = 'TWD', type = '支出') => ({
   timestamp: new Date(2026, month - 1, 1, 0, 1).getTime() / 1000,
@@ -14,7 +14,7 @@ test('merchant totals group magnitudes by type and currency across active local 
   rows.push(tx(8, 2), tx(8, -4, 'USD'), tx(8, -6, 'USD', '收入'), tx(7, 1, 'USD', '收入'));
   rows.push({ ...tx(9, 999), merchant: 'Other' });
   const selected = getTransactionsByMerchant(rows, 'test shop');
-  const summary = summarizeMerchant(selected);
+  const summary = summarizeTransactions(selected);
   assert.deepEqual(summary.totals, {
     TWD: { expense: 72, income: 0 }, USD: { expense: 4, income: 7 },
   });
@@ -28,7 +28,7 @@ test('merchant totals group magnitudes by type and currency across active local 
 });
 
 test('empty merchant has no stale rows', () => {
-  assert.deepEqual(summarizeMerchant([]), {
+  assert.deepEqual(summarizeTransactions([]), {
     totals: {}, months: [], categories: [], payments: [], recent: [],
   });
 });
@@ -36,7 +36,7 @@ test('empty merchant has no stale rows', () => {
 test('legacy rows without a payment method share the blank payment bucket', () => {
   const legacy = tx(7, -10);
   delete legacy.paymentMethod;
-  const summary = summarizeMerchant([legacy, { ...tx(7, -5), paymentMethod: '  ' }, tx(7, -2)]);
+  const summary = summarizeTransactions([legacy, { ...tx(7, -5), paymentMethod: '  ' }, tx(7, -2)]);
   assert.deepEqual(summary.payments, [['未指定', 2], ['cash', 1]]);
   assert.equal(summary.totals.TWD.expense, 17);
 });

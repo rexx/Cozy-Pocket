@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { TagReplacementPreview, TagUsageSummary, normalizeTag, splitTags } from '../../services/tagService';
+import TransactionSummaryPage from '../TransactionSummaryPage';
 import TransactionItem from '../TransactionItem';
 import SettingsSection, {
   sectionCyanButtonClassName,
@@ -10,6 +11,7 @@ import SettingsSection, {
   sectionLabelClassName,
   sectionPanelClassName,
   sectionRedButtonClassName,
+  sectionSecondaryButtonClassName,
 } from './SettingsSection';
 import {
   applyOperationMessage,
@@ -26,6 +28,8 @@ import SettingsFeedbackCard, { SettingsStatusCard } from './SettingsFeedbackCard
 type TagReplacementResult = TagReplacementPreview & { syncResult: SyncOutcome };
 
 interface TagManagementSectionProps {
+  showTagDetail: boolean;
+  onOpenTagDetail: () => void;
   tagSummaries: TagUsageSummary[];
   paymentMethodDisplayMode: PaymentMethodDisplayMode;
   onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview>;
@@ -79,6 +83,8 @@ const TagChipList: React.FC<{ tags: string[] }> = ({ tags }) => (
 );
 
 const TagManagementSection: React.FC<TagManagementSectionProps> = ({
+  showTagDetail,
+  onOpenTagDetail,
   tagSummaries,
   paymentMethodDisplayMode,
   onPreviewTagReplacement,
@@ -95,6 +101,8 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const [preview, setPreview] = useState<TagReplacementPreview | null>(null);
   const [previewLoadingFor, setPreviewLoadingFor] = useState<'replacement' | 'removal' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [readError, setReadError] = useState(false);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [tagTransactions, setTagTransactions] = useState<Transaction[]>([]);
   const [isTagTransactionsLoading, setIsTagTransactionsLoading] = useState(false);
   const [scrollResetToken, setScrollResetToken] = useState(0);
@@ -103,6 +111,11 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const isBusy = previewLoadingFor !== null || isSubmitting;
   const isReplacementPreviewDisabled = !replacementInput.trim() || isBusy;
   const isRemovePreview = preview?.operation === 'remove';
+
+  // Browser Forward can enter detail without clicking the open button.
+  useLayoutEffect(() => {
+    if (showTagDetail) setPreview(null);
+  }, [showTagDetail]);
 
   useEffect(() => {
     // The local write lands before the sync round trip finishes, which drops
@@ -125,6 +138,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     // list and collapse the panel while the operation is still running.
     if (isSubmitting) return;
 
+    setReadError(false);
     if (!selectedTag) {
       setTagTransactions([]);
       setIsTagTransactionsLoading(false);
@@ -141,6 +155,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
         setTagTransactions(results);
       } catch (err: any) {
         if (!isMounted) return;
+        setReadError(true);
         setTagTransactions([]);
         setStatus({ type: 'error', message: err.message || '讀取 tag 項目失敗' });
       } finally {
@@ -155,7 +170,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isSubmitting, onGetTagTransactions, selectedTag]);
+  }, [isSubmitting, onGetTagTransactions, selectedTag, readAttempt]);
 
   const findScroller = () => {
     let node = tagListPanelRef.current?.parentElement ?? null;
@@ -301,6 +316,20 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const inlineFeedbackMessage = !preview && status.type !== 'idle' ? statusMessage : null;
   const resultStatusMessage = !selectedTag && status.type !== 'idle' ? statusMessage : null;
 
+  if (showTagDetail) {
+    if (isTagTransactionsLoading) return <p role="status">讀取標籤交易中…</p>;
+    if (readError) return <p role="alert">讀取標籤交易失敗，請返回 Tag 管理重試。</p>;
+    return (
+      <TransactionSummaryPage
+        heading={`#${selectedTag}`}
+        emptyMessage="目前沒有此標籤的交易，請返回 Tag 管理重新選取。"
+        transactions={tagTransactions}
+        onTransactionClick={onTagTransactionClick}
+        paymentMethodDisplayMode={paymentMethodDisplayMode}
+      />
+    );
+  }
+
   return (
     <SettingsSection>
       {tagSummaries.length === 0 ? (
@@ -337,6 +366,21 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                   <div className="rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
                     #{selectedTag}
                   </div>
+                  <button
+                    type="button"
+                    disabled={isBusy || isTagTransactionsLoading}
+                    className={`${sectionSecondaryButtonClassName} w-full`}
+                    onClick={() => {
+                      if (readError) {
+                        setStatus(idleStatus);
+                        setReadAttempt(value => value + 1);
+                        return;
+                      }
+                      onOpenTagDetail();
+                    }}
+                  >
+                    {readError ? '重新讀取標籤交易' : '查看標籤詳情'}
+                  </button>
                 </div>
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Tags</label>
