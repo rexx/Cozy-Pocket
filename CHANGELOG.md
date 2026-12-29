@@ -100,6 +100,8 @@
 
 ## PWA 與離線
 
+- ✅ #4 建立 bundle size baseline 與 `npm run bundle:check`；以主 JS 原始／gzip 大小及 Workbox precache 總量作為建置預算，並由 CI 驗證。（紀錄：[bundle-size-baseline.md](docs/completed-references/bundle-size-baseline.md)）
+
 - ✅ 對齊 rexx app 群組的 PWA 設定基準：移除重複的 precache 項目（27 → 19，重複 8 → 0）、清掉與文件矛盾的 `env(safe-area-inset-*)` 用法、manifest 補 `id` 與 `lang`。（紀錄：[pwa-config-alignment.md](docs/completed-references/pwa-config-alignment.md)）
 
 ## App icon 與品牌資產
