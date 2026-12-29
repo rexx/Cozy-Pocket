@@ -54,7 +54,7 @@ const TransactionSummaryPage: React.FC<Props> = ({ heading, emptyMessage, transa
       <section className={sectionPanelClassName}>
         <h2 className="text-xl font-black text-amber-200">{heading}</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-slate-400">
-          共 {transactions.length} 筆 · 最近交易 {format(toEpochMillis(transactions[0].timestamp), 'yyyy-MM-dd HH:mm')}
+          全部分類共 {transactions.length} 筆 · 最近交易 {format(toEpochMillis(transactions[0].timestamp), 'yyyy-MM-dd HH:mm')}
         </p>
         <Amounts totals={summary.totals} />
       </section>

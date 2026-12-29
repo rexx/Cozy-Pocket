@@ -1,49 +1,53 @@
 # 待辦事項
 
-尚未完成的項目。狀態標記：🔴 高優先 / 🟡 規劃中 / 🟢 已評估暫緩。已完成的項目移到 [CHANGELOG.md](CHANGELOG.md)。
+狀態標記：🔴 高優先 / 🟡 規劃中或待收尾 / 🟢 已評估暫緩。下列分區區分尚未實作、已開 PR、已合併待驗收或發布；不要把已合併的功能再當成新開發工作。完成驗收且正式發布的項目依專案文件規範移到 [CHANGELOG.md](CHANGELOG.md)，對應計劃文件同步歸檔。
 
-## 通知與互動體驗
+最近核對的 Prod 與 Staging 版本均為 `2be7f30`。PR 與部署狀態以 GitHub 的最新狀態為準；CI 通過不等同實機驗收。
 
-- 🟡 改善全域 toast 元件，讓它能更穩定地承接稍長摘要，例如支援兩行換行或依訊息長度調整顯示時間。（計劃：[toast-resilience.md](docs/todo-references/toast-resilience.md)）
-- 🟢 補上通知行為的 UI 測試。（計劃：[notification-ui-tests.md](docs/todo-references/notification-ui-tests.md)）
+## 尚未實作／待規劃
 
-## 導航與頁面架構
+- 🟡 交易表單控制邏輯抽離：將新增、編輯、複製、取消等 modal orchestration 抽成 hook；已有早期移植版本，尚未整合目前 main、未開 PR。不改變交易資料或使用者可見行為。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
+- 🟡 檢視真實資料分布下的 `TransactionItem` 版面（名稱、商家長度、Tag 數量、副標題密度）；待使用者提供適當的去識別資料或分布摘要，先不修改 UI。
+- 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
+- 🟡 週期交易的跨裝置確認／略過衝突解決：先定義期別識別與確認／略過／刪除／編輯的裁決規則、離線雙裝置及重試情境。#24 保留單一執行裝置限制，不在此階段解除。
+- 🟡 舊版不支援 Navigation API 的瀏覽器在歷史紀錄遭裁切且僅剩前進紀錄時，頁內返回仍可能停在子頁；#25 的一般重載返回修正不受影響，待另案評估。
 
-- 🟡 強化 `SyncStatusPage` 的互動，例如提供只看失敗 / 只看待同步的篩選，以及更清楚的重試導向操作。待驗收各篩選及整批重試。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
-- 🟢 評估為非首頁頁面引入共用 page-shell pattern，讓 layout chrome 維持一致，同時讓 `App.tsx` 持續聚焦於 routing 與 shared state。（計劃：[shared-page-shell.md](docs/todo-references/shared-page-shell.md)）
-- 🟡 把 `SettingsPage` 剩下的設定資料 state（`defaultCurrency`／`enabledCurrencies`／Gemini key／同步設定）與對應的 db 寫入 handler 抽成 `useSettingsData` hook，container 再瘦一截，邏輯也能獨立測試。風險低，是 SettingsPage 拆解「container／hook 管 db、Section 管 UI」的延伸。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
-- 🟡 讓 `PreferencesSection` / `AiSection` / `SyncSection` 自管自己的持久化設定，`SettingsPage` 退成近乎純 routing。動工前要先決定「Section 不直接碰 db」的原則怎麼維持：透過 data-access hook 注入（可沿用上一條的 `useSettingsData`），或明確放寬。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
-- 🟡 消除 `App.tsx` 與 `SettingsPage` 各自從 `db.settings` 載入 currency / payment-method / home-nav / error-banner 的兩份 source of truth，改由單一 settings service 或 context 提供。會動到 `App.tsx`，規模比前兩條大；若先做，前兩條的 hook 設計要跟著它走。計劃書待補。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
+## 已開 PR（待整合／審查／驗收）
 
-## 統計與交易管理
+- 🔴 [#11 非首頁頁面與交易表單 Lazy Loading](https://github.com/rexx/Cozy-Pocket/pull/11)：已完成載入策略及首屏／預快取量測，待整合最新 main、實機離線啟動和更新驗收。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)、[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
+- 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。待整合最新 main；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
+- 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已整合 #18，待複審及驗收。整合前的 Preview 未包含本次更新。（計劃：[tag-detail-page.md](docs/todo-references/tag-detail-page.md)）
+- 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；最新修正 CI 通過，待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
 
-- 🟡 新增重複事件管理頁，集中查看、新增、編輯、停用與刪除週期性交易規則，並顯示下次執行時間。
-- 🟡 把使用者提供的真實交易資料匯入本機 dev server，檢視真實資料下交易列表項目的實際呈現（名稱與商家長度分布、tag 數量、副標題資訊密度），再據此設計 `TransactionItem` 的版面調整方向；範例資料的長度分布不足以代表真實使用情境。計劃書待檢視後補上。
+## 已合併（待驗收或發布，不重做）
 
-## Tag、商家與資料維護
+### 通知與互動體驗
 
-- 🟡 從 Tag 管理查看標籤詳情與最近交易。（計劃：[tag-detail-page.md](docs/todo-references/tag-detail-page.md)）
-- 🟡 評估是否將商家管理改為進頁後直接查 IndexedDB，而不是依賴 App 全量載入的 `transactions` state。三組量測建議保留現有資料來源，待驗收。（計劃：[merchant-management-indexeddb-source.md](docs/todo-references/merchant-management-indexeddb-source.md)）
-- 🟡 新增商家詳情頁，從商家管理進入後查看該商家的消費趨勢、常用類別、付款方式分布與最近交易。待驗收多幣別及離線編輯返回。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
+- 🟡 #1、#7 全域 Toast 長訊息、顯示時間及進出動畫已實作並部署；保留長短文案及連續觸發的驗收紀錄。（計劃：[toast-resilience.md](docs/todo-references/toast-resilience.md)）
 
-## 外觀與 App icon
+### 導航與頁面架構
 
-- 🟢 App icon 維持現行「口袋裡有錢幣」。「錢幣騎在袋口上」的所有變體實機都拿不到 Liquid Glass（錢幣突出輪廓、袋口斷開、縫線改貼底部弧線各自都足以失效）；字母 `C` 那一案通過但要放棄口袋這個視覺資產。（紀錄：[app-icon-redesign-candidates.md](docs/todo-references/app-icon-redesign-candidates.md)）
+- 🟡 `SyncStatusPage` 已支援各狀態篩選、未完成項目整批重試與離線停用；待驗收各篩選及重試。（計劃：[sync-status-filters-and-retry.md](docs/todo-references/sync-status-filters-and-retry.md)）
+- 🟡 #10 已抽出設定子頁路由對照，其餘 App 拆分工作仍在進行，交易表單控制邏輯另列於上方。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 
-## 資料安全與 Guardrail
+### Tag、商家與資料維護
 
-- 🟡 驗收延遲上傳回覆不會標記後續編輯為已同步。（計劃：[sync-upload-ack.md](docs/todo-references/sync-upload-ack.md)）
+- 🟡 #14 商家詳情已發布；多幣別統計與離線編輯返回待專項驗收。（計劃：[merchant-detail-page.md](docs/todo-references/merchant-detail-page.md)）
 
-- 🟡 建立資料風險分區 guardrail（Step 1–2 已完成：AGENTS.md 紅區清單、同步 payload 型別上鎖）。Step 3 離線欄位預檢待驗收，正式索引派生尚未實作。Step 4 重置確認顯示未同步筆數待驗收。Step 5 已加入 CSV 拒收預覽、覆寫保護與交易回滾，待驗收。Step 6 已加入 Vitest 與 CI，待驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
+### 資料安全與 Guardrail
 
-## Bundle / Chunk 優化待辦
+- 🟡 #9 已修復延遲上傳回覆誤標後續編輯為已同步；保留實機／真實同步驗收。（計劃：[sync-upload-ack.md](docs/todo-references/sync-upload-ack.md)）
+- 🟡 資料風險分區 guardrail：Step 1–2 紅區清單與 payload 型別已完成；#3 Step 3 離線欄位預檢已完成（正式索引派生另列）；#12 Step 4 重置未同步筆數提示已完成；#13 Step 5 CSV 拒收預覽、覆寫保護與交易回滾已完成；#6 Step 6 Vitest 與 CI 已加入，保留各項未覆蓋的實機驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 
-- 🔴 將非首頁 page 改為 `React.lazy`。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)）
-- 🟡 將 `sweetalert2` 改為動態載入。待驗收首次確認及離線行為。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)）
-- 🟡 持續拆薄 `App.tsx`。設定子頁路由對照已抽出，待驗收。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
-- 🟡 建立 bundle size baseline 與驗收門檻。建置後以 `npm run bundle:check` 比對。（計劃：[bundle-size-baseline.md](docs/todo-references/bundle-size-baseline.md)）
-- 🟡 評估 PWA precache 對 lazy chunk 的實際影響。（計劃：[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)）
-- 🟡 為 lazy-loaded page / dialog 補上 fallback 或 prefetch 策略。沿用頁面 fallback，確認視窗失敗提示待驗收。（計劃：[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
+### Bundle / Chunk 優化
+
+- 🟡 #5 `sweetalert2` 動態載入與載入失敗時取消危險動作、顯示提示已實作；待首次確認及離線專項驗收。（計劃：[dynamic-sweetalert2.md](docs/todo-references/dynamic-sweetalert2.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
+
+## 已評估暫緩
+
+- 🟢 評估非首頁共用 page-shell pattern，暫不強制重構。（計劃：[shared-page-shell.md](docs/todo-references/shared-page-shell.md)）
+- 🟢 #15 商家管理 IndexedDB 資料來源評估：在目前 App 全量載入交易的前提下，保留記憶體陣列查詢；待有局部載入或實機效能瓶頸時重新評估。（計劃：[merchant-management-indexeddb-source.md](docs/todo-references/merchant-management-indexeddb-source.md)）
+- 🟢 App icon 維持現行「口袋裡有錢幣」：不符合 Liquid Glass 的變體與字母 C 方案暫不採用。（紀錄：[app-icon-redesign-candidates.md](docs/todo-references/app-icon-redesign-candidates.md)）
 - 🟢 不優先拆 `HomePage` / `Calendar` 成 lazy chunk。（紀錄：[home-calendar-lazy-chunk-deprioritized.md](docs/todo-references/home-calendar-lazy-chunk-deprioritized.md)）
 - 🟢 不優先把 `lucide-react` 再切得更碎。（紀錄：[lucide-react-further-splitting.md](docs/todo-references/lucide-react-further-splitting.md)）
 - 🟢 不改走 CDN external 依賴。（紀錄：[cdn-external-dependencies.md](docs/todo-references/cdn-external-dependencies.md)）
