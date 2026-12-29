@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2 } from 'lucide-react';
+import { CheckCircle2, Eye, LoaderCircle, PencilLine, Trash2, X } from 'lucide-react';
 import { PaymentMethodDisplayMode, SyncOutcome, Transaction } from '../../types';
 import { useManagementPreview } from './useManagementPreview';
 import ManagementSearch from './ManagementSearch';
@@ -97,7 +97,10 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   const searchTerm = normalizeTag(query ?? '');
   const filteredTags = searchTerm ? tagSummaries.filter(({ tag }) => matchesListSearch(tag, searchTerm)) : tagSummaries;
   const [selectedTag, setSelectedTag] = useState('');
-  const [replacementInput, setReplacementInput] = useState('');
+  const [tagDraft, setTagDraft] = useState<string | null>(null);
+  const replacementInput = tagDraft ?? '';
+  const editing = tagDraft !== null;
+  const editLabel = editing ? '取消編輯 Tag' : '編輯 Tag';
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { preview, loading: previewLoadingFor, run, clear } = useManagementPreview<TagReplacementPreview>(
     tagSummaries, isSubmitting, selectedTag, replacementInput, setStatus,
@@ -121,7 +124,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     const hasSelectedTag = tagSummaries.some(({ tag }) => tag === normalizedSelectedTag);
     if (!hasSelectedTag) {
       setSelectedTag('');
-      setReplacementInput('');
+      setTagDraft(null);
       setTagTransactions([]);
     }
   }, [isSubmitting, selectedTag, tagSummaries]);
@@ -207,7 +210,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     const willSwitchTag = currentTagKey !== nextTagKey;
 
     setSelectedTag(nextSelectedTag);
-    setReplacementInput('');
+    setTagDraft(null);
     clear();
     setIsSubmitting(false);
     if (!nextSelectedTag || willSwitchTag) {
@@ -222,7 +225,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
   };
 
   const handleReplacementInputChange = (value: string) => {
-    setReplacementInput(value);
+    setTagDraft(value);
     // The confirm button is shared, so any stale preview has to go: the text
     // on screen must always describe what confirming would actually do.
     clear();
@@ -328,13 +331,26 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
 
           {selectedTag ? (
             <div className={`${sectionPanelClassName} space-y-4 wrap-anywhere`}>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className={sectionLabelClassName}>Current Tag</label>
-                  <div className="rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
-                    #{selectedTag}
-                  </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={sectionLabelClassName}>Current Tag</span>
+                  <button
+                    type="button"
+                    aria-label={editLabel}
+                    title={editLabel}
+                    aria-expanded={editing}
+                    disabled={isBusy}
+                    onClick={() => editing ? handleSelectTag(selectedTag) : setTagDraft('')}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
+                  >
+                    {editing ? <X size={19} /> : <PencilLine size={19} />}
+                  </button>
                 </div>
+                <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
+                  #{selectedTag}
+                </div>
+              </div>
+              {editing && (
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Tags</label>
                   <div className="relative">
@@ -343,39 +359,38 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                       type="text"
                       value={replacementInput}
                       onChange={(e) => handleReplacementInputChange(e.target.value)}
+                      aria-label="新的 Tag"
                       placeholder="輸入新的 tag，用空白分隔可拆成多個"
                       className={`${sectionInputClassName} pl-10`}
                       disabled={isBusy}
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void handlePreviewReplacement()}
+                    disabled={isReplacementPreviewDisabled}
+                    className={`${sectionCyanButtonClassName} w-full`}
+                  >
+                    <Eye size={16} />
+                    {previewLoadingFor === 'replacement' ? '預覽中...' : '預覽影響筆數'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handlePreviewRemoval()}
+                    disabled={isBusy}
+                    title={`移除 #${selectedTag}`}
+                    aria-label={`預覽移除 Tag #${selectedTag}`}
+                    className={`${sectionRedButtonClassName} w-full`}
+                  >
+                    {previewLoadingFor === 'removal' ? (
+                      <LoaderCircle size={16} className="animate-spin" />
+                    ) : (
+                      <Trash2 size={16} />
+                    )}
+                    預覽移除 Tag
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handlePreviewReplacement()}
-                  disabled={isReplacementPreviewDisabled}
-                  className={`${sectionCyanButtonClassName} flex-1`}
-                >
-                  <Eye size={16} />
-                  {previewLoadingFor === 'replacement' ? '預覽中...' : '預覽影響筆數'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handlePreviewRemoval()}
-                  disabled={isBusy}
-                  title={`移除 #${selectedTag}`}
-                  aria-label={`移除 #${selectedTag}`}
-                  className={`${sectionRedButtonClassName} aspect-square shrink-0 px-0`}
-                >
-                  {previewLoadingFor === 'removal' ? (
-                    <LoaderCircle size={16} className="animate-spin" />
-                  ) : (
-                    <Trash2 size={16} />
-                  )}
-                </button>
-              </div>
+              )}
 
               {preview && (
                 <SettingsFeedbackCard
