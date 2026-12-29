@@ -5,6 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
+import { readAppHistory, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
@@ -37,11 +38,6 @@ import {
   parseExcludedSubCategoryKeys,
   migrateLegacyLocalStoragePreferences,
 } from './preferences';
-
-interface AppHistoryState {
-  view: AppView;
-  syncReturnView?: 'home' | 'settings';
-}
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
@@ -148,8 +144,10 @@ const buildSuggestionIndex = (transactions: Transaction[]): SuggestionIndex => {
 };
 
 const App: React.FC = () => {
-  const [activeView, setActiveView] = useState<AppView>('home');
-  const [syncReturnView, setSyncReturnView] = useState<'home' | 'settings'>('home');
+  // Restore before the history writer runs, so reload cannot insert a home entry.
+  const [initialHistory] = useState(() => readAppHistory(window.history.state));
+  const [activeView, setActiveView] = useState<AppView>(initialHistory.view);
+  const [syncReturnView, setSyncReturnView] = useState(initialHistory.syncReturnView);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
@@ -190,7 +188,7 @@ const App: React.FC = () => {
   const [isOfflineMode, setIsOfflineMode] = useState(isOffline());
   const [isSyncConfigured, setIsSyncConfigured] = useState(false);
   const toastHideTimerRef = useRef<number | null>(null);
-  const isApplyingHistoryRef = useRef(false);
+  const isApplyingHistoryRef = useRef(true);
   const clearErrors = useCallback(() => setCapturedErrors([]), []);
   const showToast = useCallback((message: string) => {
     setToast({ message, exiting: false });
@@ -400,17 +398,6 @@ const App: React.FC = () => {
       }
     };
     initData();
-  }, []);
-
-  useEffect(() => {
-    const currentState = window.history.state as AppHistoryState | null;
-    if (!currentState || !currentState.view) {
-      window.history.replaceState({ view: 'home', syncReturnView: 'home' } satisfies AppHistoryState, '');
-      return;
-    }
-
-    setActiveView(currentState.view);
-    setSyncReturnView(currentState.syncReturnView === 'settings' ? 'settings' : 'home');
   }, []);
 
   useEffect(() => {
@@ -915,18 +902,14 @@ const App: React.FC = () => {
       syncReturnView,
     };
 
-    if (isApplyingHistoryRef.current) {
-      isApplyingHistoryRef.current = false;
-      window.history.replaceState(nextState, '');
-      return;
-    }
-
+    const restoring = isApplyingHistoryRef.current;
+    isApplyingHistoryRef.current = false;
     const currentState = window.history.state as AppHistoryState | null;
     if (currentState?.view === activeView && currentState?.syncReturnView === syncReturnView) {
       return;
     }
 
-    if (activeView === 'home') {
+    if (restoring || activeView === 'home') {
       window.history.replaceState(nextState, '');
       return;
     }
@@ -936,9 +919,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      const state = event.state as AppHistoryState | null;
-      const nextView = state?.view ?? 'home';
-      const nextSyncReturnView = state?.syncReturnView === 'settings' ? 'settings' : 'home';
+      const { view: nextView, syncReturnView: nextSyncReturnView } = readAppHistory(event.state);
 
       isApplyingHistoryRef.current = true;
       setActiveView(nextView);
