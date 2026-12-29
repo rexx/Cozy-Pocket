@@ -305,8 +305,8 @@ export const filterTransactionsByTags = (transactions: Transaction[], tags: stri
 const ranked = (counts: Map<string, number>) => Array.from(counts)
   .sort(([a, left], [b, right]) => right - left || a.localeCompare(b, 'zh-Hant'));
 
-// getTransactionsByMerchant already returns the newest transactions first.
-export const summarizeMerchant = (transactions: Transaction[]) => {
+// Tag and merchant selectors both return newest transactions first.
+export const summarizeTransactions = (transactions: Transaction[]) => {
   const months = new Map<string, Transaction[]>();
   const categories = new Map<string, number>();
   const payments = new Map<string, number>();
