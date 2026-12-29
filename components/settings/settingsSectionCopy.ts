@@ -25,6 +25,6 @@ export const SETTINGS_SECTION_COPY = {
   },
   danger: {
     title: '開發工具',
-    description: '查看建置資訊、測試通知，或管理範例資料與重置本機資料。',
+    description: '建置資訊、測試通知、管理範例及重置本機資料。',
   },
 } as const;

@@ -16,11 +16,12 @@ import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
-import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, renameMerchantInTransactions } from './services/merchantService';
+import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, type MerchantRenamePreview } from './services/merchantService';
+import { commitManagementChange, reviewManagementChange, StaleManagementPreview, type Reviewed } from './services/managementWriteService';
 import { isOffline } from './services/networkService';
 import { buildSyncFailureDetail } from './services/notificationMessageService';
 import { getMonthTransactions, getStatsByCurrency } from './services/statsService';
-import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag, replaceTagInTransactions, splitTags } from './services/tagService';
+import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag, type TagReplacementPreview, splitTags } from './services/tagService';
 import { formatReadableDateTime, toEpochMillis, toEpochSeconds } from './time';
 import {
   PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY,
@@ -753,11 +754,11 @@ const App: React.FC = () => {
   }, []);
 
   const previewTagReplacement = useCallback(async (oldTag: string, replacementTags: string[]) => {
-    return buildTagReplacementPreview(transactions, oldTag, replacementTags);
+    return reviewManagementChange(transactions, buildTagReplacementPreview(transactions, oldTag, replacementTags));
   }, [transactions]);
 
   const previewMerchantRename = useCallback(async (oldMerchant: string, newMerchant: string) => {
-    return buildMerchantRenamePreview(transactions, oldMerchant, newMerchant);
+    return reviewManagementChange(transactions, buildMerchantRenamePreview(transactions, oldMerchant, newMerchant));
   }, [transactions]);
 
   const getMerchantTransactions = useCallback(async (merchant: string) => {
@@ -768,25 +769,9 @@ const App: React.FC = () => {
     return getTransactionsByTag(transactions, tag);
   }, [transactions]);
 
-  const renameMerchant = useCallback(async (oldMerchant: string, newMerchant: string) => {
+  const renameMerchant = useCallback(async (reviewed: Reviewed<MerchantRenamePreview>) => {
     try {
-      const { preview, updatedTransactions } = renameMerchantInTransactions(transactions, oldMerchant, newMerchant);
-
-      if (preview.affectedCount === 0 || updatedTransactions.length === 0) {
-        throw new Error('找不到會受影響的交易');
-      }
-
-      const timestamp = Date.now();
-      const transactionsToPersist = updatedTransactions.map((tx, index) => ({
-        ...tx,
-        merchant: preview.newMerchant,
-        updatedAt: timestamp + index,
-        version: (tx.version || 0) + 1,
-        syncStatus: 'pending' as const,
-        lastSyncError: undefined,
-      }));
-
-      await db.transactions.bulkPut(transactionsToPersist);
+      const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
       setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
@@ -797,31 +782,20 @@ const App: React.FC = () => {
       if (!syncResult.skippedOffline) {
         await refreshData();
       }
-      return { ...preview, syncResult };
+      return { ...reviewed, syncResult };
     } catch (err: any) {
+      if (err instanceof StaleManagementPreview) {
+        await refreshData();
+        throw err;
+      }
       setCapturedErrors((prev) => [...prev, `Merchant Rename Error: ${err.message}`]);
       throw err;
     }
-  }, [refreshData, transactions, triggerPendingSync]);
+  }, [refreshData, triggerPendingSync]);
 
-  const replaceTag = useCallback(async (oldTag: string, replacementTags: string[]) => {
+  const replaceTag = useCallback(async (reviewed: Reviewed<TagReplacementPreview>) => {
     try {
-      const { preview, updatedTransactions } = replaceTagInTransactions(transactions, oldTag, replacementTags);
-
-      if (preview.affectedCount === 0 || updatedTransactions.length === 0) {
-        throw new Error('找不到會受影響的交易');
-      }
-
-      const timestamp = Date.now();
-      const transactionsToPersist = updatedTransactions.map((tx, index) => ({
-        ...tx,
-        updatedAt: timestamp + index,
-        version: (tx.version || 0) + 1,
-        syncStatus: 'pending' as const,
-        lastSyncError: undefined,
-      }));
-
-      await db.transactions.bulkPut(transactionsToPersist);
+      const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
       setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
@@ -832,12 +806,16 @@ const App: React.FC = () => {
       if (!syncResult.skippedOffline) {
         await refreshData();
       }
-      return { ...preview, syncResult };
+      return { ...reviewed, syncResult };
     } catch (err: any) {
+      if (err instanceof StaleManagementPreview) {
+        await refreshData();
+        throw err;
+      }
       setCapturedErrors((prev) => [...prev, `Tag Replacement Error: ${err.message}`]);
       throw err;
     }
-  }, [refreshData, transactions, triggerPendingSync]);
+  }, [refreshData, triggerPendingSync]);
 
   const handleEditItem = (tx: Transaction) => {
     if (duplicateReopenTimerRef.current !== null) {

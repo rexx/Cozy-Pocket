@@ -30,7 +30,7 @@ export function useManagementPreview<T extends ManagementPreview>(
     return () => { generation.current++; };
   }, [summaries, selection, input, submitting]);
 
-  const run = async (intent: Intent, read: () => Promise<T>, commit?: (verified: T) => Promise<void>) => {
+  const run = async (intent: Intent, read: () => Promise<T>, commit?: (reviewed: T) => Promise<void>) => {
     const request = ++generation.current;
     setLoading(intent);
     setStatus(idleStatus);
@@ -39,12 +39,14 @@ export function useManagementPreview<T extends ManagementPreview>(
       const next = await read();
       if (request !== generation.current) return;
       if (intent === 'confirm') {
-        if (!commit || !matchesReviewedPreview(preview, next)) {
+        if (!commit || !preview || !matchesReviewedPreview(preview, next)) {
           setPreview(null);
           setStatus({ type: 'warning', message: '交易已變更，請重新預覽。' });
           return;
         }
-        await commit(next);
+        // Recheck the displayed terms, but keep the original snapshot for
+        // the atomic IndexedDB comparison, even if counts still match.
+        await commit(preview);
       } else if (next.affectedCount === 0) {
         setStatus({ type: 'warning', message: '預覽結果為 0 筆，無法執行' });
       } else {
