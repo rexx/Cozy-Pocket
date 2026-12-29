@@ -122,7 +122,8 @@ it('caps a long tag rename toast at 4500 ms without duplicating it inline', asyn
     state: { view: 'settings-tags' },
   })));
   await act(async () => button('#old · 1 筆').click());
-  const input = document.querySelector('input[type="text"]');
+  await act(async () => document.querySelector('button[aria-label="編輯 Tag"]').click());
+  const input = document.querySelector('input[aria-label="新的 Tag"]');
   // Use the native setter so React observes the change on the input event.
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, tag);
   await act(async () => input.dispatchEvent(new Event('input', { bubbles: true })));

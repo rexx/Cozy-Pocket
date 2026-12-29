@@ -1,20 +1,21 @@
 import React, { useMemo } from 'react';
 import { format } from 'date-fns';
 import { formatCurrencyAmount } from '../constants';
-import { summarizeMerchant } from '../services/statsService';
+import { summarizeTransactions } from '../services/statsService';
 import { toEpochMillis } from '../time';
 import type { PaymentMethodDisplayMode, Transaction } from '../types';
 import TransactionItem from './TransactionItem';
 import { sectionPanelClassName } from './settings/SettingsSection';
 
 interface Props {
-  merchant: string;
+  heading: string;
+  emptyMessage: string;
   transactions: Transaction[];
   paymentMethodDisplayMode: PaymentMethodDisplayMode;
   onTransactionClick: (transaction: Transaction) => void;
 }
 
-const Amounts = ({ totals }: { totals: ReturnType<typeof summarizeMerchant>['totals'] }) => (
+const Amounts = ({ totals }: { totals: ReturnType<typeof summarizeTransactions>['totals'] }) => (
   <dl className="space-y-2 text-sm tabular-nums">
     {Object.entries(totals).map(([currency, amounts]) => (
       <div key={currency} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -42,18 +43,18 @@ const Distribution = ({ title, rows }: { title: string; rows: [string, number][]
   </section>
 );
 
-const MerchantDetailPage: React.FC<Props> = ({ merchant, transactions, paymentMethodDisplayMode, onTransactionClick }) => {
-  const summary = useMemo(() => summarizeMerchant(transactions), [transactions]);
+const TransactionSummaryPage: React.FC<Props> = ({ heading, emptyMessage, transactions, paymentMethodDisplayMode, onTransactionClick }) => {
+  const summary = useMemo(() => summarizeTransactions(transactions), [transactions]);
   if (!transactions.length) {
-    return <p role="status" className={sectionPanelClassName}>目前沒有此商家的交易，請返回商家管理重新選取。</p>;
+    return <p role="status" className={sectionPanelClassName}>{emptyMessage}</p>;
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 wrap-anywhere">
       <section className={sectionPanelClassName}>
-        <h2 className="text-xl font-black text-amber-200">{merchant}</h2>
+        <h2 className="text-xl font-black text-amber-200">{heading}</h2>
         <p className="mb-5 mt-2 text-xs leading-relaxed text-slate-400">
-          共 {transactions.length} 筆 · 最近交易 {format(toEpochMillis(transactions[0].timestamp), 'yyyy-MM-dd HH:mm')}
+          全部分類共 {transactions.length} 筆 · 最近交易 {format(toEpochMillis(transactions[0].timestamp), 'yyyy-MM-dd HH:mm')}
         </p>
         <Amounts totals={summary.totals} />
       </section>
@@ -86,4 +87,4 @@ const MerchantDetailPage: React.FC<Props> = ({ merchant, transactions, paymentMe
   );
 };
 
-export default MerchantDetailPage;
+export default TransactionSummaryPage;

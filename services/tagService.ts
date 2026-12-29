@@ -41,7 +41,7 @@ export const getTagUsageSummaries = (transactions: Transaction[]): TagUsageSumma
   const tagCountMap = new Map<string, number>();
 
   transactions.forEach((tx) => {
-    splitTags(tx.tags).forEach((tag) => {
+    new Set(splitTags(tx.tags)).forEach((tag) => {
       tagCountMap.set(tag, (tagCountMap.get(tag) || 0) + 1);
     });
   });

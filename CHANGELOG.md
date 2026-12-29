@@ -24,6 +24,7 @@
 
 ## 導航與頁面架構
 
+- ✅ #19、#25 修正設定子頁捲動還原及重新整理後的返回路徑，並在開發工具顯示建置環境。已於 Staging 驗收並隨 Prod `2be7f30` 上線。
 - ✅「開發工具」集中顯示建置資訊，提供短訊息、長訊息與連續通知測試，並保留獨立的危險操作警示區。
 - ✅ `SettingsPage` 已拆解完成，container 退回 routing / overview / render switch 形狀（約 1168 行降到 483 行）：更名 state 與 inline status 歸各 Section、Pull dialog 獨立成 component、CSV 的解析／映射／匯出字串組裝／下載與 `ImportPreview` 型別集中在 `services/csvService.ts`；db 寫入與同步 orchestration 刻意留在 container。（紀錄：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
 - ✅ `TagManagementSection` 與 `MerchantManagementSection` 各自持有更名流程 state（選取、新名稱、預覽、送出、相關交易與 inline status），`SettingsPage` 只負責 routing 與 props 透傳；切換設定子頁再返回會重置選取與預覽。（紀錄：[section-owned-rename-state.md](docs/completed-references/section-owned-rename-state.md)）
@@ -61,6 +62,8 @@
 
 ## 商家與資料維護
 
+- ✅ #18 商家大分類篩選、商家與 Tag 收合搜尋和鉛筆編輯已通過 Preview 驗收，隨 Prod `2be7f30` 上線。（紀錄：[management-filters.md](docs/completed-references/management-filters.md)）
+- ✅ #21 商家及 Tag 批次修改會在寫入前核對預覽快照，阻擋跨分頁覆寫較新交易。已於 Staging 驗收並隨 Prod `2be7f30` 上線。
 - ✅ Tag 管理已支援移除 tag，或將 `Ipass永豐` 拆成獨立的 `Ipass`、`永豐` 兩個 tag；移除入口為預覽鍵右側的垃圾桶按鈕，三種操作共用同一組預覽卡與確認鈕。每筆交易寫回前會對完整 tag 清單去重並依 code point 排序，新增／編輯交易的儲存路徑也共用同一個序列化器。（紀錄：[tag-remove-and-split.md](docs/completed-references/tag-remove-and-split.md)）
 - ✅ 新增／修改交易的 tag 建議點擊不再被輸入框 blur 搶先：chip 攔截 pointer/mouse down 保住輸入框 focus，選取建議時只加入點到的建議並清空未確認的輸入片段；Enter、空格分隔與失焦提交的既有路徑不變。（紀錄：[tag-suggestion-click-blur-race.md](docs/completed-references/tag-suggestion-click-blur-race.md)）
 - ✅ 商家管理已加入商家搜尋與每次 200 筆的「載入更多」，降低大量商家清單的初次渲染成本。（紀錄：[merchant-management-search-pagination.md](docs/completed-references/merchant-management-search-pagination.md)）
@@ -100,8 +103,14 @@
 
 ## PWA 與離線
 
+- ✅ #4 建立 bundle size baseline 與 `npm run bundle:check`；以主 JS 原始／gzip 大小及 Workbox precache 總量作為建置預算，並由 CI 驗證。（紀錄：[bundle-size-baseline.md](docs/completed-references/bundle-size-baseline.md)）
+
 - ✅ 對齊 rexx app 群組的 PWA 設定基準：移除重複的 precache 項目（27 → 19，重複 8 → 0）、清掉與文件矛盾的 `env(safe-area-inset-*)` 用法、manifest 補 `id` 與 `lang`。（紀錄：[pwa-config-alignment.md](docs/completed-references/pwa-config-alignment.md)）
 
 ## App icon 與品牌資產
 
 - ✅ App icon 已取得 iOS 26 的 Liquid Glass 系統加工：`icon.svg` 改為透明底的純線稿（口袋輪廓、縫線、實心錢幣、兩顆 AI 星星），由新增的 `npm run icons:generate` 從單一 SVG 來源產出所有 PNG 與 `favicon.ico`，manifest 補上 `purpose` 與 maskable icon。實機確認觸發條件是透明背景，且主體內部不能填滿。（紀錄：[app-icon-ios-liquid-glass.md](docs/completed-references/app-icon-ios-liquid-glass.md)）
+
+## 部署
+
+- ✅ #17、#20 同一儲存庫支援 Prod、Staging 與 PR Preview。Prod 與 Staging 均已核對為 `2be7f30`。關閉 PR 時，無 Preview 的情境已驗證，#18 的既有 Preview 也已自動清理，原網址回傳 HTTP 404。（紀錄：[pages.md](docs/pages.md)）

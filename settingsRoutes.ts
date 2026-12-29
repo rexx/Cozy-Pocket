@@ -10,6 +10,7 @@ export type AppView =
   | 'settings-ai'
   | 'settings-sync'
   | 'settings-tags'
+  | 'settings-tag-detail'
   | 'settings-merchant'
   | 'settings-merchant-detail'
   | 'settings-import-export'
@@ -34,6 +35,7 @@ const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> =
   'settings-ai': 'ai',
   'settings-sync': 'sync',
   'settings-tags': 'tags',
+  'settings-tag-detail': 'tags',
   'settings-merchant': 'merchant',
   'settings-merchant-detail': 'merchant',
   'settings-import-export': 'import-export',

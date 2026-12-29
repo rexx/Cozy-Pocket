@@ -5,6 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
+import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
@@ -38,11 +39,6 @@ import {
   parseExcludedSubCategoryKeys,
   migrateLegacyLocalStoragePreferences,
 } from './preferences';
-
-interface AppHistoryState {
-  view: AppView;
-  syncReturnView?: 'home' | 'settings';
-}
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
@@ -149,8 +145,10 @@ const buildSuggestionIndex = (transactions: Transaction[]): SuggestionIndex => {
 };
 
 const App: React.FC = () => {
-  const [activeView, setActiveView] = useState<AppView>('home');
-  const [syncReturnView, setSyncReturnView] = useState<'home' | 'settings'>('home');
+  // Restore before the history writer runs, so reload cannot insert a home entry.
+  const [initialHistory] = useState(() => readAppHistory(window.history.state));
+  const [activeView, setActiveView] = useState<AppView>(initialHistory.view);
+  const [syncReturnView, setSyncReturnView] = useState(initialHistory.syncReturnView);
   const recurring = useRecurringBook();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
@@ -192,7 +190,7 @@ const App: React.FC = () => {
   const [isOfflineMode, setIsOfflineMode] = useState(isOffline());
   const [isSyncConfigured, setIsSyncConfigured] = useState(false);
   const toastHideTimerRef = useRef<number | null>(null);
-  const isApplyingHistoryRef = useRef(false);
+  const isApplyingHistoryRef = useRef(true);
   const clearErrors = useCallback(() => setCapturedErrors([]), []);
   const showToast = useCallback((message: string) => {
     setToast({ message, exiting: false });
@@ -405,17 +403,6 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const currentState = window.history.state as AppHistoryState | null;
-    if (!currentState || !currentState.view) {
-      window.history.replaceState({ view: 'home', syncReturnView: 'home' } satisfies AppHistoryState, '');
-      return;
-    }
-
-    setActiveView(currentState.view);
-    setSyncReturnView(currentState.syncReturnView === 'settings' ? 'settings' : 'home');
-  }, []);
-
-  useEffect(() => {
     if (isOffline()) {
       showToast('目前為離線模式，雲端同步與 AI 暫停');
     }
@@ -609,13 +596,13 @@ const App: React.FC = () => {
 
   const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: 'home' | 'settings') => {
     const currentState = window.history.state as AppHistoryState | null;
-    const hasAppHistory = Boolean(currentState && currentState.view && currentState.view !== fallbackView);
-
-    if (hasAppHistory && window.history.length > 1) {
+    if (canGoBackInApp(currentState, window.history.length, browserNavigation())) {
       window.history.back();
       return;
     }
 
+    // With no parent entry, pushing the fallback would make Back reopen the child.
+    isApplyingHistoryRef.current = true;
     if (fallbackSyncReturnView) {
       setSyncReturnView(fallbackSyncReturnView);
     }
@@ -926,30 +913,25 @@ const App: React.FC = () => {
       syncReturnView,
     };
 
-    if (isApplyingHistoryRef.current) {
-      isApplyingHistoryRef.current = false;
-      window.history.replaceState(nextState, '');
-      return;
-    }
-
+    const restoring = isApplyingHistoryRef.current;
+    isApplyingHistoryRef.current = false;
     const currentState = window.history.state as AppHistoryState | null;
     if (currentState?.view === activeView && currentState?.syncReturnView === syncReturnView) {
       return;
     }
 
-    if (activeView === 'home') {
+    if (restoring || activeView === 'home') {
       window.history.replaceState(nextState, '');
       return;
     }
 
+    nextState.previousAppEntry = browserNavigation()?.currentEntry?.key ?? true;
     window.history.pushState(nextState, '');
   }, [activeView, syncReturnView]);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      const state = event.state as AppHistoryState | null;
-      const nextView = state?.view ?? 'home';
-      const nextSyncReturnView = state?.syncReturnView === 'settings' ? 'settings' : 'home';
+      const { view: nextView, syncReturnView: nextSyncReturnView } = readAppHistory(event.state);
 
       isApplyingHistoryRef.current = true;
       setActiveView(nextView);
@@ -1026,9 +1008,15 @@ const App: React.FC = () => {
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
+          showTagDetail={activeView === 'settings-tag-detail'}
+          onOpenTagDetail={() => setActiveView('settings-tag-detail')}
           showMerchantDetail={activeView === 'settings-merchant-detail'}
           onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
-          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? getSettingsView('merchant') : 'settings')}
+          onCloseSection={() => navigateBack(
+            settingsSection && (activeView === 'settings-merchant-detail' || activeView === 'settings-tag-detail')
+              ? getSettingsView(settingsSection)
+              : 'settings'
+          )}
           onOpenSection={(section) => setActiveView(getSettingsView(section))}
           onDataChange={refreshData}
           onInsertExamples={insertExampleTransactions}
@@ -1048,6 +1036,7 @@ const App: React.FC = () => {
           errorBannerVisible={errorBannerVisible}
           onErrorBannerVisibleChange={setErrorBannerVisible}
           tagSummaries={tagUsageSummaries}
+          merchantTransactionsSource={transactions}
           merchantSummaries={merchantUsageSummaries}
           onPreviewTagReplacement={previewTagReplacement}
           onReplaceTag={replaceTag}
