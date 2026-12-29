@@ -1,0 +1,15 @@
+name: Preview closed
+# Pass only the PR number. Closed PRs can have an empty workflow_run.pull_requests.
+run-name: ${{ format('{0}', github.event.number) }}
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions: {}
+jobs:
+  notify:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Request preview cleanup"
