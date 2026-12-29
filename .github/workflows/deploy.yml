@@ -2,9 +2,9 @@ name: Pages
 on:
   push:
     branches: [main]
-  pull_request_target:
-    branches: [main]
-    types: [closed]
+  workflow_run:
+    workflows: [Preview closed]
+    types: [completed]
   workflow_dispatch:
     inputs:
       action:
@@ -21,14 +21,18 @@ concurrency:
   queue: max
 
 env:
-  ACTION: ${{ github.event_name == 'push' && 'staging' || github.event_name == 'pull_request_target' && 'remove' || inputs.action }}
-  VALUE: ${{ github.event.pull_request.number || inputs.value || '' }}
+  ACTION: ${{ github.event_name == 'push' && 'staging' || github.event_name == 'workflow_run' && 'remove' || inputs.action }}
+  VALUE: ${{ github.event.workflow_run.display_title || inputs.value || '' }}
 
 jobs:
   resolve:
     if: >-
       github.run_attempt == '1' && github.repository == 'rexx/Cozy-Pocket' && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.path == '.github/workflows/preview-closed.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -36,6 +40,7 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
       channel: ${{ steps.source.outputs.channel }}
+      skip: ${{ steps.source.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,11 +50,18 @@ jobs:
       - id: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/pages/resolve.sh >> "$GITHUB_OUTPUT"
+        # Treat the upstream title as untrusted. resolve.sh validates the number,
+        # same-repo origin, base and closed state using the live PR API.
+        run: |
+          bash scripts/pages/resolve.sh >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            path=$(git ls-tree --name-only origin/pages-state -- "site/preview/pr-$VALUE")
+            if [[ -z "$path" ]]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+          fi
 
   build:
     needs: resolve
-    if: github.event_name != 'pull_request_target' && inputs.action != 'remove' && inputs.action != 'recover' && inputs.action != 'rollback'
+    if: github.event_name != 'workflow_run' && inputs.action != 'remove' && inputs.action != 'recover' && inputs.action != 'rollback'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -79,7 +91,7 @@ jobs:
   compose:
     needs: [resolve, build]
     if: >-
-      !cancelled() && github.run_attempt == '1' && needs.resolve.result == 'success' &&
+      !cancelled() && github.run_attempt == '1' && needs.resolve.result == 'success' && needs.resolve.outputs.skip != 'true' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:

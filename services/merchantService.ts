@@ -17,7 +17,7 @@ export interface MerchantRenamePreview {
 
 export const normalizeMerchantName = (merchant: string) => merchant.trim().replace(/\s+/g, ' ');
 
-const getMerchantComparisonKey = (merchant: string) => normalizeMerchantName(merchant).toLocaleLowerCase();
+export const getMerchantComparisonKey = (merchant: string) => normalizeMerchantName(merchant).toLocaleLowerCase();
 
 export const getMerchantUsageSummaries = (transactions: Transaction[]): MerchantUsageSummary[] => {
   const merchantCountMap = new Map<string, MerchantUsageSummary>();

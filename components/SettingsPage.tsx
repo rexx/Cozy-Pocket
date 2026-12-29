@@ -1,3 +1,4 @@
+import type { Reviewed } from '../services/managementWriteService';
 import { channel, clearLocalKeys } from '../channel';
 
 import React from 'react';
@@ -35,6 +36,8 @@ import { SETTINGS_SECTION_COPY } from './settings/settingsSectionCopy';
 export type SettingsSectionPage = keyof typeof SETTINGS_SECTION_COPY;
 
 interface SettingsPageProps {
+  showTagDetail: boolean;
+  onOpenTagDetail: () => void;
   showMerchantDetail: boolean;
   onOpenMerchantDetail: () => void;
   section?: SettingsSectionPage | null;
@@ -55,13 +58,14 @@ interface SettingsPageProps {
   preferences: AppPreferences;
   onPreferencesChange: (changes: Partial<AppPreferences>) => void;
   tagSummaries: TagUsageSummary[];
+  merchantTransactionsSource: readonly Transaction[];
   merchantSummaries: MerchantUsageSummary[];
-  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview>;
-  onReplaceTag: (oldTag: string, replacementTags: string[]) => Promise<TagReplacementPreview & { syncResult: SyncOutcome }>;
+  onPreviewTagReplacement: (oldTag: string, replacementTags: string[]) => Promise<Reviewed<TagReplacementPreview>>;
+  onReplaceTag: (reviewed: Reviewed<TagReplacementPreview>) => Promise<TagReplacementPreview & { syncResult: SyncOutcome }>;
   onGetTagTransactions: (tag: string) => Promise<Transaction[]>;
   onTagTransactionClick: (transaction: Transaction) => void;
-  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview>;
-  onRenameMerchant: (oldMerchant: string, newMerchant: string) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
+  onPreviewMerchantRename: (oldMerchant: string, newMerchant: string) => Promise<Reviewed<MerchantRenamePreview>>;
+  onRenameMerchant: (reviewed: Reviewed<MerchantRenamePreview>) => Promise<MerchantRenamePreview & { syncResult: SyncOutcome }>;
   onGetMerchantTransactions: (merchant: string) => Promise<Transaction[]>;
   onMerchantTransactionClick: (transaction: Transaction) => void;
 }
@@ -87,6 +91,8 @@ interface SettingsOverviewItem {
 }
 
 const SettingsPage: React.FC<SettingsPageProps> = ({
+  showTagDetail,
+  onOpenTagDetail,
   showMerchantDetail,
   onOpenMerchantDetail,
   section = null,
@@ -106,6 +112,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   isOffline,
   preferences, onPreferencesChange,
   tagSummaries,
+  merchantTransactionsSource,
   merchantSummaries,
   onPreviewTagReplacement,
   onReplaceTag,
@@ -151,15 +158,21 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const scrollArea = React.useRef<HTMLDivElement>(null);
   const overviewScroll = React.useRef(0);
+  const tagScroll = React.useRef(0);
   const merchantScroll = React.useRef(0);
   React.useLayoutEffect(() => {
+    if (section === 'tags') {
+      scrollArea.current?.scrollTo(0, showTagDetail ? 0 : tagScroll.current);
+      return;
+    }
+    tagScroll.current = 0;
     if (section !== 'merchant') {
       scrollArea.current?.scrollTo(0, section ? 0 : overviewScroll.current);
       return;
     }
     scrollArea.current?.scrollTo(0, showMerchantDetail ? 0 : merchantScroll.current);
     if (!showMerchantDetail) merchantScroll.current = 0;
-  }, [section, showMerchantDetail]);
+  }, [section, showMerchantDetail, showTagDetail]);
 
   const pageTitle = section ? SETTINGS_SECTION_COPY[section].title : '資料與設定';
   const pageBackgroundStyle: React.CSSProperties = {
@@ -304,6 +317,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'tags':
         return (
           <TagManagementSection
+            showTagDetail={showTagDetail}
+            onOpenTagDetail={() => {
+              tagScroll.current = scrollArea.current?.scrollTop ?? 0;
+              onOpenTagDetail();
+            }}
             tagSummaries={tagSummaries}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onPreviewTagReplacement={onPreviewTagReplacement}
@@ -323,6 +341,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
               merchantScroll.current = scrollArea.current?.scrollTop ?? 0;
               onOpenMerchantDetail();
             }}
+            transactions={merchantTransactionsSource}
             merchantSummaries={merchantSummaries}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onPreviewMerchantRename={onPreviewMerchantRename}
@@ -365,7 +384,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     <div className="flex h-full w-full flex-col bg-[#1a1c2c] select-none overflow-hidden text-slate-200">
       <div className="flex-none">
         <PageHeader
-          title={showMerchantDetail ? '商家詳情' : pageTitle}
+          title={showTagDetail ? '標籤詳情' : showMerchantDetail ? '商家詳情' : pageTitle}
           leftAction={<ArrowLeft size={26} />}
           onLeftAction={section ? onCloseSection : onClose}
         />
@@ -373,11 +392,14 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
 
       <div
         ref={scrollArea}
+        onScroll={section === 'tags' && !showTagDetail
+          ? event => { tagScroll.current = event.currentTarget.scrollTop; }
+          : undefined}
         className="flex-1 overflow-y-auto px-4 pt-6 sm:px-6 sm:pt-8 no-scrollbar"
         style={pageBackgroundStyle}
       >
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
-          {section && !showMerchantDetail && (
+          {section && !showMerchantDetail && !showTagDetail && (
             <p className="mx-auto max-w-3xl text-center text-sm font-semibold leading-relaxed text-slate-400">
               {SETTINGS_SECTION_COPY[section].description}
             </p>

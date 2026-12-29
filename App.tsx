@@ -5,6 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
+import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
@@ -17,11 +18,12 @@ import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount } from './consta
 import { initialPreferences, readPreferences, writePreferences } from './services/appPreferences';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
-import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, renameMerchantInTransactions } from './services/merchantService';
+import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, type MerchantRenamePreview } from './services/merchantService';
+import { commitManagementChange, reviewManagementChange, StaleManagementPreview, type Reviewed } from './services/managementWriteService';
 import { isOffline } from './services/networkService';
 import { buildSyncFailureDetail } from './services/notificationMessageService';
 import { getMonthTransactions, getStatsByCurrency } from './services/statsService';
-import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag, replaceTagInTransactions, splitTags } from './services/tagService';
+import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag, type TagReplacementPreview, splitTags } from './services/tagService';
 import { formatReadableDateTime, toEpochMillis, toEpochSeconds } from './time';
 import {
   HOME_CALENDAR_VIEW_MODE_SETTING_KEY,
@@ -31,11 +33,6 @@ import {
   parseExcludedSubCategoryKeys,
   migrateLegacyLocalStoragePreferences,
 } from './preferences';
-
-interface AppHistoryState {
-  view: AppView;
-  syncReturnView?: 'home' | 'settings';
-}
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
@@ -142,8 +139,10 @@ const buildSuggestionIndex = (transactions: Transaction[]): SuggestionIndex => {
 };
 
 const App: React.FC = () => {
-  const [activeView, setActiveView] = useState<AppView>('home');
-  const [syncReturnView, setSyncReturnView] = useState<'home' | 'settings'>('home');
+  // Restore before the history writer runs, so reload cannot insert a home entry.
+  const [initialHistory] = useState(() => readAppHistory(window.history.state));
+  const [activeView, setActiveView] = useState<AppView>(initialHistory.view);
+  const [syncReturnView, setSyncReturnView] = useState(initialHistory.syncReturnView);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
@@ -182,7 +181,7 @@ const App: React.FC = () => {
   const [isOfflineMode, setIsOfflineMode] = useState(isOffline());
   const [isSyncConfigured, setIsSyncConfigured] = useState(false);
   const toastHideTimerRef = useRef<number | null>(null);
-  const isApplyingHistoryRef = useRef(false);
+  const isApplyingHistoryRef = useRef(true);
   const clearErrors = useCallback(() => setCapturedErrors([]), []);
   const showToast = useCallback((message: string) => {
     setToast({ message, exiting: false });
@@ -353,17 +352,6 @@ const App: React.FC = () => {
       }
     };
     initData();
-  }, []);
-
-  useEffect(() => {
-    const currentState = window.history.state as AppHistoryState | null;
-    if (!currentState || !currentState.view) {
-      window.history.replaceState({ view: 'home', syncReturnView: 'home' } satisfies AppHistoryState, '');
-      return;
-    }
-
-    setActiveView(currentState.view);
-    setSyncReturnView(currentState.syncReturnView === 'settings' ? 'settings' : 'home');
   }, []);
 
   useEffect(() => {
@@ -551,13 +539,13 @@ const App: React.FC = () => {
 
   const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: 'home' | 'settings') => {
     const currentState = window.history.state as AppHistoryState | null;
-    const hasAppHistory = Boolean(currentState && currentState.view && currentState.view !== fallbackView);
-
-    if (hasAppHistory && window.history.length > 1) {
+    if (canGoBackInApp(currentState, window.history.length, browserNavigation())) {
       window.history.back();
       return;
     }
 
+    // With no parent entry, pushing the fallback would make Back reopen the child.
+    isApplyingHistoryRef.current = true;
     if (fallbackSyncReturnView) {
       setSyncReturnView(fallbackSyncReturnView);
     }
@@ -707,11 +695,11 @@ const App: React.FC = () => {
   }, []);
 
   const previewTagReplacement = useCallback(async (oldTag: string, replacementTags: string[]) => {
-    return buildTagReplacementPreview(transactions, oldTag, replacementTags);
+    return reviewManagementChange(transactions, buildTagReplacementPreview(transactions, oldTag, replacementTags));
   }, [transactions]);
 
   const previewMerchantRename = useCallback(async (oldMerchant: string, newMerchant: string) => {
-    return buildMerchantRenamePreview(transactions, oldMerchant, newMerchant);
+    return reviewManagementChange(transactions, buildMerchantRenamePreview(transactions, oldMerchant, newMerchant));
   }, [transactions]);
 
   const getMerchantTransactions = useCallback(async (merchant: string) => {
@@ -722,25 +710,9 @@ const App: React.FC = () => {
     return getTransactionsByTag(transactions, tag);
   }, [transactions]);
 
-  const renameMerchant = useCallback(async (oldMerchant: string, newMerchant: string) => {
+  const renameMerchant = useCallback(async (reviewed: Reviewed<MerchantRenamePreview>) => {
     try {
-      const { preview, updatedTransactions } = renameMerchantInTransactions(transactions, oldMerchant, newMerchant);
-
-      if (preview.affectedCount === 0 || updatedTransactions.length === 0) {
-        throw new Error('找不到會受影響的交易');
-      }
-
-      const timestamp = Date.now();
-      const transactionsToPersist = updatedTransactions.map((tx, index) => ({
-        ...tx,
-        merchant: preview.newMerchant,
-        updatedAt: timestamp + index,
-        version: (tx.version || 0) + 1,
-        syncStatus: 'pending' as const,
-        lastSyncError: undefined,
-      }));
-
-      await db.transactions.bulkPut(transactionsToPersist);
+      const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
       setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
@@ -751,31 +723,20 @@ const App: React.FC = () => {
       if (!syncResult.skippedOffline) {
         await refreshData();
       }
-      return { ...preview, syncResult };
+      return { ...reviewed, syncResult };
     } catch (err: any) {
+      if (err instanceof StaleManagementPreview) {
+        await refreshData();
+        throw err;
+      }
       setCapturedErrors((prev) => [...prev, `Merchant Rename Error: ${err.message}`]);
       throw err;
     }
-  }, [refreshData, transactions, triggerPendingSync]);
+  }, [refreshData, triggerPendingSync]);
 
-  const replaceTag = useCallback(async (oldTag: string, replacementTags: string[]) => {
+  const replaceTag = useCallback(async (reviewed: Reviewed<TagReplacementPreview>) => {
     try {
-      const { preview, updatedTransactions } = replaceTagInTransactions(transactions, oldTag, replacementTags);
-
-      if (preview.affectedCount === 0 || updatedTransactions.length === 0) {
-        throw new Error('找不到會受影響的交易');
-      }
-
-      const timestamp = Date.now();
-      const transactionsToPersist = updatedTransactions.map((tx, index) => ({
-        ...tx,
-        updatedAt: timestamp + index,
-        version: (tx.version || 0) + 1,
-        syncStatus: 'pending' as const,
-        lastSyncError: undefined,
-      }));
-
-      await db.transactions.bulkPut(transactionsToPersist);
+      const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
       setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
@@ -786,12 +747,16 @@ const App: React.FC = () => {
       if (!syncResult.skippedOffline) {
         await refreshData();
       }
-      return { ...preview, syncResult };
+      return { ...reviewed, syncResult };
     } catch (err: any) {
+      if (err instanceof StaleManagementPreview) {
+        await refreshData();
+        throw err;
+      }
       setCapturedErrors((prev) => [...prev, `Tag Replacement Error: ${err.message}`]);
       throw err;
     }
-  }, [refreshData, transactions, triggerPendingSync]);
+  }, [refreshData, triggerPendingSync]);
 
   const handleEditItem = (tx: Transaction) => {
     if (duplicateReopenTimerRef.current !== null) {
@@ -891,30 +856,25 @@ const App: React.FC = () => {
       syncReturnView,
     };
 
-    if (isApplyingHistoryRef.current) {
-      isApplyingHistoryRef.current = false;
-      window.history.replaceState(nextState, '');
-      return;
-    }
-
+    const restoring = isApplyingHistoryRef.current;
+    isApplyingHistoryRef.current = false;
     const currentState = window.history.state as AppHistoryState | null;
     if (currentState?.view === activeView && currentState?.syncReturnView === syncReturnView) {
       return;
     }
 
-    if (activeView === 'home') {
+    if (restoring || activeView === 'home') {
       window.history.replaceState(nextState, '');
       return;
     }
 
+    nextState.previousAppEntry = browserNavigation()?.currentEntry?.key ?? true;
     window.history.pushState(nextState, '');
   }, [activeView, syncReturnView]);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      const state = event.state as AppHistoryState | null;
-      const nextView = state?.view ?? 'home';
-      const nextSyncReturnView = state?.syncReturnView === 'settings' ? 'settings' : 'home';
+      const { view: nextView, syncReturnView: nextSyncReturnView } = readAppHistory(event.state);
 
       isApplyingHistoryRef.current = true;
       setActiveView(nextView);
@@ -991,9 +951,15 @@ const App: React.FC = () => {
         <SettingsPage
           section={settingsSection}
           onClose={() => navigateBack('home')}
+          showTagDetail={activeView === 'settings-tag-detail'}
+          onOpenTagDetail={() => setActiveView('settings-tag-detail')}
           showMerchantDetail={activeView === 'settings-merchant-detail'}
           onOpenMerchantDetail={() => setActiveView('settings-merchant-detail')}
-          onCloseSection={() => navigateBack(activeView === 'settings-merchant-detail' ? getSettingsView('merchant') : 'settings')}
+          onCloseSection={() => navigateBack(
+            settingsSection && (activeView === 'settings-merchant-detail' || activeView === 'settings-tag-detail')
+              ? getSettingsView(settingsSection)
+              : 'settings'
+          )}
           onOpenSection={(section) => setActiveView(getSettingsView(section))}
           onDataChange={refreshData}
           onInsertExamples={insertExampleTransactions}
@@ -1009,6 +975,7 @@ const App: React.FC = () => {
           preferences={preferences}
           onPreferencesChange={changes => setPreferences(current => ({ ...current, ...changes }))}
           tagSummaries={tagUsageSummaries}
+          merchantTransactionsSource={transactions}
           merchantSummaries={merchantUsageSummaries}
           onPreviewTagReplacement={previewTagReplacement}
           onReplaceTag={replaceTag}
