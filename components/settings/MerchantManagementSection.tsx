@@ -337,9 +337,6 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                 <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
                   {selectedMerchantToRename}
                 </div>
-                <p className="text-sm font-bold leading-relaxed text-amber-200">
-                  詳情包含全部分類。{editing && '更名或合併會更新此商家在所有分類的交易。'}
-                </p>
                 <button
                   type="button"
                   onClick={() => {
@@ -371,6 +368,9 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       disabled={isBusy}
                     />
                   </div>
+                  <p className="text-sm font-bold leading-relaxed text-amber-200">
+                    更名或合併會更新此商家在所有分類的交易。
+                  </p>
                   <button
                     type="button"
                     onClick={() => void run('replacement', readRenamePreview)}
