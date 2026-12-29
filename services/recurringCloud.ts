@@ -1,0 +1,129 @@
+import { db } from '../db';
+import { BOOK, DEVICE, recurringConfig, writerSlot, accessError, type Book } from './recurringService';
+import { follows, proof, snapshot, type Snapshot } from './recurringSnapshot';
+
+interface Remote {
+  id: string;
+  epoch: number;
+  mine: boolean;
+  released: boolean;
+  data: Snapshot;
+}
+
+export async function syncRules(claim = false): Promise<string> {
+  if (!navigator.onLine || !navigator.locks) throw Error('Online secure context required');
+  return navigator.locks.request('cozy-recurring-sync', async () => {
+    const stored = await db.settings.get(BOOK);
+    const local: Book | undefined = stored?.value;
+    const { apiUrl: endpoint, token } = await recurringConfig();
+    const link = local?.link;
+    const reader = !!link?.reader;
+    const marker = localStorage.getItem(DEVICE);
+    if (!token || !endpoint?.startsWith('https://') || (link?.endpoint && link.endpoint !== endpoint)) {
+      throw Error('Check original cloud configuration');
+    }
+    if (local && !reader && (!marker || marker !== local.owner || (!local.retired && accessError(local)))) throw Error('Device locked');
+    if (!local && marker) throw Error('Missing book');
+
+    // Only the local browser retains this separate, endpoint-scoped writer credential.
+    const slot = writerSlot(endpoint);
+    let writer = localStorage.getItem(slot);
+    if (!writer && (claim || (local && !reader && !link))) {
+      writer = crypto.randomUUID();
+      localStorage.setItem(slot, writer);
+    }
+    async function call(op: string, extra: object = {}): Promise<Remote | null> {
+      const payload = JSON.stringify({ token, action: 'recurringV1', op, writer, ...extra });
+      const res = await fetch(endpoint, { method: 'POST', body: new URLSearchParams({ payload }),
+        signal: AbortSignal.timeout(25000) });
+      const result = await res.json();
+      if (!res.ok || result.status !== 'success' || result.protocol !== 1) throw Error('Unsupported or rejected');
+      const r = result.book;
+      if (r === null && op === 'read') return null;
+      if (typeof r?.id !== 'string' || !r.id || !Number.isSafeInteger(r.epoch) || r.epoch < 1
+          || !Array.isArray(r.data?.removed) || !r.data.proofs || typeof r.mine !== 'boolean' ||
+          typeof r.released !== 'boolean' || (r.released && r.mine)) throw Error('Invalid response');
+      return { ...r, data: snapshot(r.data) };
+    }
+
+    // A stale or partial success response must never replace unsent local changes.
+    async function write(op: 'init' | 'put' | 'claim' | 'release', data: Snapshot, prior?: Remote) {
+      const cas = prior ? { id: prior.id, epoch: prior.epoch, base: prior.data.revision } : {};
+      const reply = await call(op, op === 'claim' ? cas : { ...cas, data });
+      const epoch = prior ? prior.epoch + Number(op !== 'put') : 1;
+      if (!reply || (prior && prior.id !== reply.id) || reply.epoch !== epoch ||
+          reply.released !== (op === 'release') || reply.mine !== (op !== 'release') ||
+          JSON.stringify(reply.data) !== JSON.stringify(snapshot(data))) throw Error('Unconfirmed write');
+      return reply;
+    }
+
+    let remote = await call('read');
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    let enable = false;
+    if (!remote) {
+      if (link || local?.retired) throw Error('Missing remote history');
+      if (!claim && !local) return '雲端尚無規則，確認舊裝置未執行後才能指定。';
+      const data = local ? snapshot(local) : {
+        zone, revision: 1, rules: [], removed: [], receipts: {}, proofs: {}, receiptCount: 0,
+      };
+      remote = await write('init', data);
+      enable = !local;
+    } else {
+      if (link && ((link.id && link.id !== remote.id) || link.epoch > remote.epoch)) throw Error('Cloud mismatch');
+      if (local && !reader) {
+        if (local.retired && link && remote.epoch > link.epoch) {
+          return '此裝置已停止，雲端已釋出執行權。';
+        }
+        if (!remote.mine || (link && link.epoch !== remote.epoch) || !follows(remote.data, snapshot(local))) {
+          throw Error('Writer conflict');
+        }
+        if (local.retired) await verifyLocal(local);
+        remote = await write(local.retired ? 'release' : 'put', snapshot(local), remote);
+      } else {
+        if (local && !follows(snapshot(local), remote.data)) throw Error('History conflict');
+        if (claim && (remote.released || remote.mine)) {
+          if (zone !== remote.data.zone || marker) throw Error('Zone or owner mismatch');
+          await verifyLocal(remote.data);
+          if (remote.released) remote = await write('claim', remote.data, remote);
+          enable = true;
+        }
+      }
+    }
+    if (!remote || (enable && (!remote.mine || !writer))) throw Error('Unconfirmed');
+    const result = remote;
+    const readOnly = !enable && (!local || reader);
+    const owner = enable ? crypto.randomUUID() : local?.owner || '';
+    const next: Book = {
+      ...result.data, owner, retired: !!local?.retired,
+      link: { id: result.id, epoch: result.epoch, revision: result.data.revision,
+        endpoint, released: result.released, reader: readOnly, retryClaim: readOnly && result.mine },
+    };
+    try {
+      await db.transaction('rw', db.settings, db.transactions, async () => {
+        const now = await db.settings.get(BOOK);
+        const current = await recurringConfig();
+        if (JSON.stringify(now?.value) !== JSON.stringify(local) || current.apiUrl !== endpoint ||
+            current.token !== token || localStorage.getItem(DEVICE) !== marker ||
+            localStorage.getItem(slot) !== writer) throw Error('Local state changed');
+        if (enable) {
+          await verifyLocal(result.data);
+          localStorage.setItem(DEVICE, owner);
+        }
+        await db.settings.put({ key: BOOK, value: next });
+      });
+    } catch (e) {
+      if (enable && localStorage.getItem(DEVICE) === owner) localStorage.removeItem(DEVICE);
+      throw e;
+    }
+    return next.retired ? '已停止並同步，可在新裝置核對後接手。'
+      : readOnly ? '已更新唯讀副本。' : '規則與處理紀錄已同步。';
+  });
+}
+
+async function verifyLocal(data: Pick<Snapshot, 'receipts'> & Partial<Pick<Snapshot, 'proofs'>>) {
+  for (const [key, id] of Object.entries(data.receipts)) {
+    if (id === 'skip') continue;
+    const tx = await db.transactions.get(id);
+    if (!tx || tx.syncStatus !== 'synced' || data.proofs?.[key] !== proof(tx)) throw Error('Transaction not reconciled');
+  }
+}

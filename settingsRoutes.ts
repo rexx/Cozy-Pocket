@@ -6,6 +6,7 @@ export type AppView =
   | 'stats'
   | 'settings'
   | 'settings-preferences'
+  | 'settings-recurring'
   | 'settings-ai'
   | 'settings-sync'
   | 'settings-tags'
@@ -18,6 +19,7 @@ export type AppView =
 
 const SETTINGS_SECTION_VIEW_MAP: Record<SettingsSectionPage, AppView> = {
   preferences: 'settings-preferences',
+  recurring: 'settings-recurring',
   ai: 'settings-ai',
   sync: 'settings-sync',
   tags: 'settings-tags',
@@ -28,6 +30,7 @@ const SETTINGS_SECTION_VIEW_MAP: Record<SettingsSectionPage, AppView> = {
 
 const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> = {
   'settings-preferences': 'preferences',
+  'settings-recurring': 'recurring',
   'settings-ai': 'ai',
   'settings-sync': 'sync',
   'settings-tags': 'tags',

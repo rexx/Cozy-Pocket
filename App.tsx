@@ -9,6 +9,7 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
 import SearchPage from './components/SearchPage';
+import { useRecurringBook } from './components/useRecurringBook';
 import HomePage from './components/HomePage';
 import MonthlyStatsPage from './components/MonthlyStatsPage';
 import PullReportsPage from './components/PullReportsPage';
@@ -150,6 +151,7 @@ const buildSuggestionIndex = (transactions: Transaction[]): SuggestionIndex => {
 const App: React.FC = () => {
   const [activeView, setActiveView] = useState<AppView>('home');
   const [syncReturnView, setSyncReturnView] = useState<'home' | 'settings'>('home');
+  const recurring = useRecurringBook();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
@@ -581,8 +583,17 @@ const App: React.FC = () => {
       years.add(String(new Date(toEpochMillis(tx.timestamp)).getFullYear()));
     }
 
+    // A receiving device may have only receipts for historical years.
+    for (const [key, id] of Object.entries(recurring?.book?.receipts ?? {})) {
+      if (id === 'skip') continue;
+      const year = Number(key.split('/')[1]?.slice(0, 4));
+      if (Number.isInteger(year) && year >= 1970) {
+        years.add(String(year));
+        if (key.endsWith('-01-01')) years.add(String(year - 1));
+      }
+    }
     return Array.from(years).sort((a, b) => Number(b) - Number(a));
-  }, [transactions]);
+  }, [transactions, recurring?.book]);
 
   const openSyncStatusFrom = useCallback((origin: 'home' | 'settings') => {
     setSyncReturnView(origin);
@@ -1120,6 +1131,12 @@ const App: React.FC = () => {
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
       {toast && <Toast {...toast} />}
       <HomePage
+        reminder={recurring && (recurring.count > 0 || (recurring.error && !recurring.book?.retired)) ? (
+          <button className="w-full bg-cyan-500/10 py-3 text-sm font-bold text-cyan-200"
+            onClick={() => setActiveView('settings-recurring')}>
+            {recurring.error ? '重複事件需要檢查' : '重複事件 · ' + recurring.count + ' 期待確認'}
+          </button>
+        ) : null}
         selectedDate={selectedDate}
         calendarViewMode={calendarViewMode}
         transactions={transactions}

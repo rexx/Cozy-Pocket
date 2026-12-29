@@ -6,6 +6,7 @@ import { CalendarViewMode, PaymentMethodDisplayMode, Transaction } from '../type
 import { useHorizontalSwipe } from './useHorizontalSwipe';
 
 interface HomePageProps {
+  reminder?: React.ReactNode;
   selectedDate: Date;
   calendarViewMode: CalendarViewMode;
   transactions: Transaction[];
@@ -47,6 +48,7 @@ const HomePage: React.FC<HomePageProps> = ({
   onPrevDay,
   onNextDay,
   onOpenSearch,
+  reminder,
   onOpenSettings,
   onOpenSyncStatus,
   onOpenStats,
@@ -111,6 +113,7 @@ const HomePage: React.FC<HomePageProps> = ({
   return (
     <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
       <div className="relative flex-none z-30 bg-[#1a1c2c] shadow-lg shadow-black/40">
+        {reminder}
         <Calendar 
           selectedDate={selectedDate}
           viewMode={calendarViewMode}
