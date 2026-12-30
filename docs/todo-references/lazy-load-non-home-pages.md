@@ -24,3 +24,17 @@
 ## 假設
 
 - 本項目先處理 page-level code splitting，不同時重構 `App.tsx` 的 shared state。
+
+## 介面與型別
+
+六個 React.lazy 元件共用 LazyPanel。保留原本交易表單與路由狀態。搜尋列抽至同步載入的 SearchHeader，讓 flushSync 在手勢內完成輸入框掛載與聚焦，搜尋結果由 SearchPage 延遲載入。
+
+## UI 細節
+
+等待期間顯示載入提示及返回操作，交易表單使用覆蓋層保留底下頁面。載入失敗可返回並在恢復連線後重新整理。請以 iPhone 主畫面模式確認首次搜尋鍵盤與表單切換。
+
+## 與目前基準比較
+
+以 0eb1014 為基準，兩版均已包含 SweetAlert2 動態匯入。主 JS 從 226,158 降至 81,220 bytes，gzip 從 66,258 降至 26,935 bytes。首頁仍同步載入搜尋列，只有搜尋結果延遲載入。詳見 [PWA 預快取評估](pwa-precache-lazy-chunks.md)。
+
+Chromium 320 與 390 px 測試中，刻意延後搜尋結果下載時仍可直接輸入，載入前後搜尋框位置、尺寸、焦點與輸入內容不變。阻斷統計頁下載時可從錯誤提示返回首頁。React.lazy 會保留失敗結果，恢復連線後須重新整理再試。
