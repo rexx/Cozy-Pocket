@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { initializePreferences, readPreferences } from '../services/appPreferences';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { saveRevision, deleteRevision, canRestore } from '../services/transactionRevision';
 import { db } from '../db';
@@ -251,4 +252,27 @@ test('malformed backup snapshots cannot replace actionable same-version history'
   expect(canRestore(malformed)).toBe(false);
   expect(canRestore(overwrite)).toBe(true);
   expect(await db.pullReports.get(report.id)).toEqual(valid);
+});
+
+test('startup repairs only preferences after endpoint ABA, then only the latest report edit syncs', async () => {
+  await db.transactions.put(overwritten);
+  const old = await readCredentials();
+  await restoreSettingsBackup(file(nextUrl, 'new'));
+  const backup = file(url, 'old');
+  backup.settings.push({ key: 'enabledCurrencies', value: ['USD'] }, { key: 'defaultCurrency', value: 'JPY' });
+  await restoreSettingsBackup(backup);
+  const current = await readCredentials();
+  await initializePreferences();
+  expect(await readPreferences()).toMatchObject({ enabledCurrencies: ['USD'], defaultCurrency: 'USD' });
+  expect(await readCredentials()).toEqual(current);
+  await expect(saveRevision(overwritten, previous, old)).rejects.toThrow(/同步設定已變更/);
+  const restored = await saveRevision(overwritten, previous, current);
+  const edited = await saveRevision(restored, { ...restored, amount: 777 });
+  expect(await saveRevision(overwritten, previous, current)).toBeNull();
+  fetch.mockResolvedValueOnce(ack([edited]));
+  await syncCreateItems([restored, edited], undefined, current);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(fetch.mock.calls[0][1].body.get('payload')).items)
+    .toMatchObject([{ version: 14, amount: 777 }]);
+  expect(await db.transactions.get(pending.id)).toMatchObject({ version: 14, syncStatus: 'synced' });
 });
