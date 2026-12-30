@@ -5,7 +5,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import AddTransactionModal, { type TransactionSyncInfo } from './components/AddTransactionModal';
-import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
+import { browserNavigation, canGoBackInApp, readAppHistory, watchLegacyBack, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import SettingsPage from './components/SettingsPage';
 import SyncStatusPage from './components/SyncStatusPage';
@@ -583,19 +583,29 @@ const App: React.FC = () => {
     setActiveView('pull-reports');
   }, []);
 
+  const cancelBackCheck = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancelBackCheck.current?.(), [activeView]);
+
   const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: 'home' | 'settings') => {
+    cancelBackCheck.current?.();
+    const replaceWithFallback = () => {
+      // Pushing the fallback would make Back reopen the child.
+      isApplyingHistoryRef.current = true;
+      if (fallbackSyncReturnView) setSyncReturnView(fallbackSyncReturnView);
+      setActiveView(fallbackView);
+    };
+
     const currentState = window.history.state as AppHistoryState | null;
-    if (canGoBackInApp(currentState, window.history.length, browserNavigation())) {
-      window.history.back();
+    const navigation = browserNavigation();
+    if (!canGoBackInApp(currentState, window.history.length, navigation)) {
+      replaceWithFallback();
       return;
     }
 
-    // With no parent entry, pushing the fallback would make Back reopen the child.
-    isApplyingHistoryRef.current = true;
-    if (fallbackSyncReturnView) {
-      setSyncReturnView(fallbackSyncReturnView);
+    if (!navigation && currentState && getSettingsSection(currentState.view)) {
+      cancelBackCheck.current = watchLegacyBack(window.history, replaceWithFallback);
     }
-    setActiveView(fallbackView);
+    window.history.back();
   }, []);
 
   const closeSyncStatusPage = useCallback(() => {
@@ -920,6 +930,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      cancelBackCheck.current?.();
       const { view: nextView, syncReturnView: nextSyncReturnView } = readAppHistory(event.state);
 
       isApplyingHistoryRef.current = true;

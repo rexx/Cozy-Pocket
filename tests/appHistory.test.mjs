@@ -1,5 +1,5 @@
-import { expect, it } from 'vitest';
-import { canGoBackInApp, readAppHistory } from '../appHistory';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { canGoBackInApp, readAppHistory, watchLegacyBack } from '../appHistory';
 
 it.each(['settings-danger', 'settings-sync', 'settings-merchant-detail'])(
   'restores %s even without a sync return target',
@@ -36,4 +36,31 @@ it('requires an app marker and another entry without the Navigation API', () => 
   expect(canGoBackInApp({ view: child.view }, 2)).toBe(false);
   expect(canGoBackInApp({ ...child, previousAppEntry: true }, 2)).toBe(true);
   expect(canGoBackInApp(child, 1)).toBe(false);
+});
+
+describe('legacy settings Back with only forward entries', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('falls back once when Back silently leaves the child in place', () => {
+    vi.useFakeTimers();
+    const fallback = vi.fn();
+    watchLegacyBack({ state: child }, fallback);
+    expect(fallback).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not override a popstate or a newer entry with the same view', () => {
+    vi.useFakeTimers();
+    const fallback = vi.fn();
+    const history = { state: child };
+    const cancel = watchLegacyBack(history, fallback);
+    cancel();
+    vi.runAllTimers();
+    expect(fallback).not.toHaveBeenCalled();
+    watchLegacyBack(history, fallback);
+    history.state = { ...child };
+    vi.runAllTimers();
+    expect(fallback).not.toHaveBeenCalled();
+  });
 });

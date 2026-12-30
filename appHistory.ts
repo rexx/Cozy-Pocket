@@ -34,3 +34,13 @@ export function canGoBackInApp(
   const index = navigation.currentEntry?.index ?? -1;
   return index > 0 && navigation.entries()[index - 1]?.key === previous;
 }
+
+// A pruned stack can have length > 1 but only forward entries. Back then
+// silently does nothing. Cancel on popstate and ignore any intervening write.
+export function watchLegacyBack(history: Pick<History, 'state'>, fallback: () => void) {
+  const entry = history.state;
+  const timer = setTimeout(() => {
+    if (history.state === entry) fallback();
+  }, 800);
+  return () => clearTimeout(timer);
+}
