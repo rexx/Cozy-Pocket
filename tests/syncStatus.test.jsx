@@ -35,7 +35,11 @@ beforeEach(async () => {
   history.replaceState({ view: 'sync', syncReturnView: 'settings' }, '');
   root = createRoot(document.body.appendChild(document.createElement('div')));
   root.render(<App />);
-  await vi.waitFor(() => expect(sweep).toHaveBeenCalledOnce());
+  // The startup sweep can run while the lazy sync page is still loading.
+  await vi.waitFor(() => {
+    expect(sweep).toHaveBeenCalledOnce();
+    expect(button('失敗')).toBeDefined();
+  }, { timeout: 3000 });
   sweep.mockClear();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 });
