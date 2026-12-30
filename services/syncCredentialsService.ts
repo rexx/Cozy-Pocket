@@ -50,3 +50,7 @@ export const saveCredentials = async (expected: Credentials | null, next: Creden
     }
     return finishCredentialChange(current);
   });
+
+export class SyncConfigChanged extends Error {
+  constructor() { super('同步設定已變更，已停止本次同步，請重新同步'); }
+}

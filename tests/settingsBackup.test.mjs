@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { saveRevision, deleteRevision, canRestore } from '../services/transactionRevision';
 import { db } from '../db';
 import { buildSettingsBackup, parseSettingsBackup, parseSettingsBackupFile, restoreSettingsBackup } from '../services/settingsBackupService';
 import { syncPendingTransactions, syncCreateItems, pullTransactionsFromCloud } from '../services/cloudSyncService';
@@ -188,4 +189,66 @@ test('a token without a URL never replaces the local token', async () => {
 test('rejects ambiguous credentials and invalid URLs before writing', () => {
   expect(() => parseSettingsBackup({ schemaVersion: 1, settings: [...file(url).settings, ...file(mock).settings] })).toThrow(/重複/);
   expect(() => parseSettingsBackup(file('not a url', 'secret'))).toThrow(/格式錯誤/);
+});
+
+const overwritten = { ...pending, merchant: 'Cloud', syncStatus: 'synced', version: 12 };
+const previous = { ...overwritten, merchant: '7-11' };
+const overwrite = {
+  transactionId: overwritten.id, action: 'updatedFromCloud', reason: 'content_mismatch',
+  before: previous, after: overwritten,
+};
+
+test('report confirmation cannot cross a backup endpoint change even after ABA', async () => {
+  await db.transactions.put(overwritten);
+  const opened = await readCredentials();
+  await restoreSettingsBackup(file(nextUrl, 'new'));
+  await restoreSettingsBackup(file(url, 'old'));
+  await expect(saveRevision(overwritten, previous, opened)).rejects.toThrow(/同步設定已變更/);
+  expect(await db.transactions.get(pending.id)).toEqual(overwritten);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('a committed restore cannot follow credentials to another endpoint before dispatch', async () => {
+  await db.transactions.put(overwritten);
+  const opened = await readCredentials();
+  const restored = await saveRevision(overwritten, previous, opened);
+  await restoreSettingsBackup(file(nextUrl, 'new'));
+  expect(await syncCreateItems([restored], undefined, opened)).toMatchObject([{ status: 'error' }]);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await db.transactions.get(pending.id)).toEqual(restored);
+});
+
+test.each(['endpoint', 'content'])('restored batch filters stale rows and ignores late ACK after %s change', async change => {
+  await db.transactions.put(overwritten);
+  const opened = await readCredentials();
+  const restored = await saveRevision(overwritten, previous, opened);
+  expect(restored).toMatchObject({ version: 13, merchant: '7-11', syncStatus: 'pending' });
+  const sent = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  fetch.mockImplementationOnce(async (endpoint, { body }) => {
+    sent.resolve([endpoint, JSON.parse(body.get('payload')).items]);
+    return reply.promise;
+  });
+  const run = syncCreateItems([overwritten, restored, { ...pending, id: 'deleted' }], undefined, opened);
+  expect(await sent.promise).toMatchObject([url, [{ id: pending.id, version: 13, merchant: '7-11' }]]);
+  const current = change === 'content' ? { ...restored, amount: 999 } : restored;
+  if (change === 'endpoint') await restoreSettingsBackup(file(nextUrl, 'new'));
+  else await db.transactions.put(current);
+  expect(await deleteRevision(change === 'content' ? restored : overwritten)).toBe(false);
+  reply.resolve(ack([restored]));
+  await run;
+  expect(await db.transactions.get(pending.id)).toEqual(current);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('malformed backup snapshots cannot replace actionable same-version history', async () => {
+  const valid = { ...report, entries: [overwrite] };
+  await db.pullReports.put(valid);
+  const malformed = { ...overwrite, before: { ...previous, merchant: {} } };
+  const backup = { ...file(nextUrl, 'new'), pullReports: [{ ...report, entries: [malformed] }] };
+  await expect(restoreSettingsBackup(backup)).rejects.toThrow(/同步紀錄格式錯誤/);
+  expect(await readCredentials()).toMatchObject({ apiUrl: url, token: 'old' });
+  expect(canRestore(malformed)).toBe(false);
+  expect(canRestore(overwrite)).toBe(true);
+  expect(await db.pullReports.get(report.id)).toEqual(valid);
 });

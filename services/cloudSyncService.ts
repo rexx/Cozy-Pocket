@@ -1,4 +1,4 @@
-import { readCredentials, sameCredentials, type Credentials as SyncConfig } from './syncCredentialsService';
+import { readCredentials, sameCredentials, SyncConfigChanged, type Credentials as SyncConfig } from './syncCredentialsService';
 import { storageKey } from '../channel';
 import { db } from '../db';
 import {
@@ -166,10 +166,6 @@ const getSyncConfig = async (): Promise<SyncConfig | null> => {
   const config = await readCredentials();
   return config.apiUrl && config.token ? config : null;
 };
-
-class SyncConfigChanged extends Error {
-  constructor() { super('同步設定已變更，已停止本次同步，請重新同步'); }
-}
 
 // Never hold a transaction across network I/O. Serialize each local commit
 // with credential changes, including the generation check and all row writes.
@@ -1029,13 +1025,26 @@ const markFailedEntry = (
   summary.failed += 1;
 };
 
+// Select and mark a single consistent batch before dispatch. Never keep the
+// IndexedDB lock over the network request. ACKs recheck each sent revision.
+const prepareUploadBatch = (config: SyncConfig, candidates: Transaction[]) =>
+  withCurrentConfig(config, async () => {
+    const batch: Transaction[] = [];
+    for (const item of candidates) {
+      if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
+    }
+    return batch;
+  });
+
 export const syncCreateItems = async (
   transactions: Transaction[],
-  onProgress?: SyncProgressCallback
+  onProgress?: SyncProgressCallback,
+  expectedConfig?: SyncConfig
 ): Promise<SyncResultItem[]> => {
   const items = transactions.map((tx) => ({ ...tx }));
   const config = await getSyncConfig();
   const total = items.length;
+  if (expectedConfig && !sameCredentials(expectedConfig, config)) return staleResults(items, new SyncConfigChanged());
 
   onProgress?.({
     processed: 0,
@@ -1070,28 +1079,18 @@ export const syncCreateItems = async (
     return offlineResults;
   }
 
+  let batch: Transaction[];
+  let results: SyncResultItem[];
   try {
-    await withCurrentConfig(config, async () => {
-      for (const item of items) await updateUploadStatus(item, 'syncing');
-    });
+    batch = await prepareUploadBatch(config, items);
+    results = await syncCreateItemsWithConfig(config, batch);
+    await withCurrentConfig(config, () => applyResultsToLocal(batch, results));
   } catch (error) {
     return staleResults(items, error);
   }
   onProgress?.({
-    processed: 0,
-    total,
-    failed: 0,
-  });
-
-  const results = await syncCreateItemsWithConfig(config, items);
-  try {
-    await withCurrentConfig(config, () => applyResultsToLocal(items, results));
-  } catch (error) {
-    return staleResults(items, error);
-  }
-  onProgress?.({
-    processed: total,
-    total,
+    processed: batch.length,
+    total: batch.length,
     failed: results.filter((result) => result.status === 'error').length,
   });
   return results;
@@ -1119,15 +1118,9 @@ export const syncPendingTransactions = async (
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
     const candidates = pending.slice(i, i + BATCH_SIZE);
-    const batch: Transaction[] = [];
     let batchResults: SyncResultItem[];
     try {
-      await withCurrentConfig(config, async () => {
-        for (const item of candidates) {
-          if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
-        }
-      });
-      onProgress?.({ processed, total: pending.length, failed });
+      const batch = await prepareUploadBatch(config, candidates);
       batchResults = await syncCreateItemsWithConfig(config, batch);
       await withCurrentConfig(config, () => applyResultsToLocal(batch, batchResults));
     } catch (error) {
