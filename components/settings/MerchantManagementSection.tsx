@@ -30,6 +30,11 @@ import {
 import SettingsFeedbackCard, { SettingsStatusCard } from './SettingsFeedbackCard';
 
 const MERCHANT_PAGE_SIZE = 200;
+const categoryOptions = [
+  { id: '', name: '全部' },
+  ...CATEGORIES,
+  { id: 'uncategorized', name: '未分類' },
+];
 
 interface MerchantManagementSectionProps {
   showMerchantDetail: boolean;
@@ -83,7 +88,12 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   const [merchantTransactions, setMerchantTransactions] = useState<Transaction[]>([]);
   const [isMerchantTransactionsLoading, setIsMerchantTransactionsLoading] = useState(false);
   const [merchantSearchQuery, setMerchantSearchQuery] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<ReadonlySet<string>>(() => new Set());
+  const categoryScroll = React.useRef(0);
+  const restoreCategoryScroll = React.useCallback((node: HTMLDivElement | null) => {
+    if (node) node.scrollLeft = categoryScroll.current;
+  }, []);
+  const hasCategoryFilter = selectedCategories.size > 0;
   const merchantList = React.useRef<HTMLDivElement>(null);
   const [visibleMerchantCount, setVisibleMerchantCount] = useState(MERCHANT_PAGE_SIZE);
   const openSyncProgressAction: SettingsStatusAction = { label: '查看同步狀態', onClick: onOpenSyncProgress };
@@ -93,8 +103,8 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   const affectedTransactionCount = merchantRenamePreview?.affectedCount ?? merchantTransactions.length;
 
   const categoryMerchants = useMemo(() => (
-    categoryId ? getCategoryMerchants(transactions, categoryId) : merchantSummaries
-  ), [categoryId, transactions, merchantSummaries]);
+    selectedCategories.size ? getCategoryMerchants(transactions, selectedCategories) : merchantSummaries
+  ), [selectedCategories, transactions, merchantSummaries]);
   const filteredMerchantSummaries = useMemo(() => (
     merchantSearchQuery ? categoryMerchants.filter(({ merchant }) => matchesListSearch(merchant, merchantSearchQuery)) : categoryMerchants
   ), [categoryMerchants, merchantSearchQuery]);
@@ -181,14 +191,23 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     resetMerchantRenameState(merchant);
   };
 
-  const changeFilters = (query: string | null, category: string) => {
-    if ((query ?? '') !== (merchantSearchQuery ?? '') || category !== categoryId) {
+  const changeFilters = (query: string | null, categories = selectedCategories) => {
+    if ((query ?? '') !== (merchantSearchQuery ?? '') || categories !== selectedCategories) {
       handleSelectMerchantToRename('');
       merchantList.current?.scrollTo(0, 0);
       setVisibleMerchantCount(MERCHANT_PAGE_SIZE);
     }
     setMerchantSearchQuery(query);
-    setCategoryId(category);
+    setSelectedCategories(categories);
+  };
+
+  const toggleCategory = (id: string) => {
+    if (!id && !hasCategoryFilter) return;
+    const next = new Set(selectedCategories);
+    if (!id) next.clear();
+    else if (next.has(id)) next.delete(id);
+    else next.add(id);
+    changeFilters(merchantSearchQuery, next);
   };
 
   const handleRenamedMerchantInputChange = (value: string) => {
@@ -234,7 +253,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
   if (showMerchantDetail) {
     if (isMerchantTransactionsLoading) return <p role="status">讀取商家交易中…</p>;
 
-    if (categoryId && !selectedMerchantToRename) {
+    if (hasCategoryFilter && !selectedMerchantToRename) {
       return <p role="status" className={sectionPanelClassName}>此商家已不在篩選結果中，請返回商家管理重新選取。</p>;
     }
     if (readError) return <p role="alert">讀取商家交易失敗，請返回商家管理重試。</p>;
@@ -260,26 +279,41 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
             <ManagementSearch
               label="商家"
               query={merchantSearchQuery}
-              onChange={query => changeFilters(query, categoryId)}
+              onChange={changeFilters}
               disabled={isBusy}
             >
-              <select
+              <div
+                role="group"
                 aria-label="商家大分類"
-                value={categoryId}
-                disabled={isBusy}
-                onChange={event => changeFilters(merchantSearchQuery, event.target.value)}
-                className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0f1321] px-3 py-2.5 text-base font-bold text-white focus:border-cyan-400"
+                aria-description="可複選，點全部清除分類篩選"
+                className="flex min-w-0 flex-1 gap-2 overflow-x-auto no-scrollbar pb-1"
+                ref={restoreCategoryScroll}
+                onScroll={event => { categoryScroll.current = event.currentTarget.scrollLeft; }}
               >
-                <option value="">全部分類</option>
-                {CATEGORIES.map(category => (
-                  <option key={category.id} value={category.id}>{category.name}</option>
-                ))}
-                <option value="uncategorized">未分類</option>
-              </select>
+                {categoryOptions.map(({ id, name }) => {
+                  const selected = id ? selectedCategories.has(id) : !hasCategoryFilter;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      disabled={isBusy}
+                      aria-pressed={selected}
+                      onClick={() => toggleCategory(id)}
+                      className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all focus-visible:-outline-offset-3 ${
+                        selected
+                          ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                          : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {name}
+                    </button>
+                  );
+                })}
+              </div>
             </ManagementSearch>
             <p role="status" className="mt-3 text-xs font-bold text-slate-400">
               顯示 {visibleMerchantSummaries.length} / {filteredMerchantSummaries.length} 個商家
-              {categoryId && ' · 筆數僅計所選分類'}
+              {hasCategoryFilter && ' · 筆數僅計所選分類'}
             </p>
 
             {filteredMerchantSummaries.length > 0 ? (
