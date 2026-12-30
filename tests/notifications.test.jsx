@@ -10,7 +10,7 @@ import { commitCsvImport } from '../services/csvImportService';
 vi.mock('../db', () => ({
   db: {
     transaction: vi.fn((_mode, _table, run) => run()),
-    settings: { get: async () => undefined, bulkPut: async () => {} },
+    settings: { bulkGet: async () => [], get: async () => undefined, bulkPut: async () => {} },
     transactions: { count: async () => 1, toArray: async () => rows, bulkPut: async updated => { rows = updated; } },
     pullReports: { orderBy: () => ({ reverse: () => ({ toArray: async () => [] }) }) },
   },

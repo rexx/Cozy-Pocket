@@ -1,3 +1,4 @@
+import { readCredentials, sameCredentials, type Credentials } from '../services/syncCredentialsService';
 import type { Reviewed } from '../services/managementWriteService';
 import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../channel';
 
@@ -136,6 +137,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const [enabledCurrencies, setEnabledCurrencies] = useState<string[]>([...SUPPORTED_CURRENCIES]);
   const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
   const [hasGeminiApiKey, setHasGeminiApiKey] = useState(false);
+  const savedCredentials = React.useRef<Credentials | null>(null);
   const [syncApiUrl, setSyncApiUrl] = useState('');
   const [syncToken, setSyncToken] = useState('');
   const [testSheetEnabled, setTestSheetEnabled] = useState(false);
@@ -145,9 +147,9 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       db.settings.get('defaultCurrency'),
       db.settings.get('enabledCurrencies'),
       db.settings.get(GEMINI_API_KEY_SETTING_KEY),
-      db.settings.get(staging ? testSheetKey : 'syncApiUrl'),
-      db.settings.get('syncToken')
-    ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, apiUrlSetting, tokenSetting]) => {
+      staging ? db.settings.get(testSheetKey) : undefined,
+      channel ? undefined : readCredentials()
+    ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, apiUrlSetting, credentials]) => {
       const nextEnabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
       const savedGeminiApiKey = getGeminiApiKey(geminiApiKeySetting?.value);
       setEnabledCurrencies(nextEnabledCurrencies);
@@ -163,8 +165,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
         }
         return;
       }
-      if (apiUrlSetting?.value) setSyncApiUrl(apiUrlSetting.value);
-      if (tokenSetting?.value) setSyncToken(tokenSetting.value);
+      if (credentials) {
+        savedCredentials.current = credentials;
+        setSyncApiUrl(credentials.apiUrl);
+        setSyncToken(credentials.token);
+      }
     });
   }, []);
 
@@ -243,10 +248,17 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       onDataChange();
       return onTriggerSync('同步設定後立即同步');
     }
-    await db.settings.bulkPut([
-      { key: 'syncApiUrl', value: syncApiUrl.trim() },
-      { key: 'syncToken', value: syncToken.trim() }
-    ]);
+    const next = { apiUrl: syncApiUrl.trim(), token: syncToken.trim() };
+    await db.transaction('rw', db.settings, async () => {
+      if (!sameCredentials(await readCredentials(), savedCredentials.current)) {
+        throw new Error('同步設定已變更，請重新載入後再設定');
+      }
+      await db.settings.bulkPut([
+        { key: 'syncApiUrl', value: next.apiUrl },
+        { key: 'syncToken', value: next.token }
+      ]);
+    });
+    savedCredentials.current = next;
     onDataChange();
     return onTriggerSync('同步設定後立即同步');
   };

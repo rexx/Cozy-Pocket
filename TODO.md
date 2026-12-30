@@ -6,6 +6,7 @@
 
 ## 尚未實作／待規劃
 
+- 🟡 設定還原安全與實機驗收。（計劃：[backup-safe-restore.md](docs/todo-references/backup-safe-restore.md)）
 - 🟡 交易表單控制邏輯抽離：將新增、編輯、複製、取消等 modal orchestration 抽成 hook；已有早期移植版本，尚未整合目前 main、未開 PR。不改變交易資料或使用者可見行為。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 檢視真實資料分布下的 `TransactionItem` 版面（名稱、商家長度、Tag 數量、副標題密度）；待使用者提供適當的去識別資料或分布摘要，先不修改 UI。
 - 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
