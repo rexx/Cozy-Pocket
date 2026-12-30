@@ -1,6 +1,6 @@
-import { readCredentials, sameCredentials, type Credentials } from '../services/syncCredentialsService';
+import { readCredentials, saveCredentials, type Credentials } from '../services/syncCredentialsService';
 import type { Reviewed } from '../services/managementWriteService';
-import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../channel';
+import { channel, clearLocalKeys, staging, preview, mockConfig, testSheetConfig } from '../channel';
 
 import React, { useState, useEffect } from 'react';
 import {
@@ -147,29 +147,19 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       db.settings.get('defaultCurrency'),
       db.settings.get('enabledCurrencies'),
       db.settings.get(GEMINI_API_KEY_SETTING_KEY),
-      staging ? db.settings.get(testSheetKey) : undefined,
-      channel ? undefined : readCredentials()
-    ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, apiUrlSetting, credentials]) => {
+      readCredentials()
+    ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, credentials]) => {
       const nextEnabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
       const savedGeminiApiKey = getGeminiApiKey(geminiApiKeySetting?.value);
       setEnabledCurrencies(nextEnabledCurrencies);
       setDefaultCurrency(getPreferredCurrency(currencySetting?.value, nextEnabledCurrencies));
       setGeminiApiKeyInput(savedGeminiApiKey);
       setHasGeminiApiKey(savedGeminiApiKey.length > 0);
-      if (channel) {
-        const config = readTestSheet(apiUrlSetting?.value);
-        if (config !== mockConfig) {
-          setTestSheetEnabled(true);
-          setSyncApiUrl(config.apiUrl);
-          setSyncToken(config.token);
-        }
-        return;
-      }
-      if (credentials) {
-        savedCredentials.current = credentials;
-        setSyncApiUrl(credentials.apiUrl);
-        setSyncToken(credentials.token);
-      }
+      savedCredentials.current = credentials;
+      if (channel && credentials.apiUrl === mockConfig.apiUrl) return;
+      setTestSheetEnabled(staging);
+      setSyncApiUrl(credentials.apiUrl);
+      setSyncToken(credentials.token);
     });
   }, []);
 
@@ -234,32 +224,21 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const saveSyncConfig = async (enableTestSheet: boolean): Promise<SyncOutcome> => {
     if (preview) throw new Error('PR 預覽僅使用 mock');
+    const next = staging
+      ? (enableTestSheet ? testSheetConfig(syncApiUrl.trim(), syncToken) : { apiUrl: '', token: '' })
+      : { apiUrl: syncApiUrl.trim(), token: syncToken.trim() };
+    savedCredentials.current = await saveCredentials(savedCredentials.current, next);
     if (staging) {
-      if (enableTestSheet) {
-        const value = testSheetConfig(syncApiUrl.trim(), syncToken);
-        await db.settings.put({ key: testSheetKey, value });
-        setTestSheetEnabled(true);
-      } else {
-        await db.settings.delete(testSheetKey);
-        setTestSheetEnabled(false);
+      setTestSheetEnabled(enableTestSheet);
+      if (!enableTestSheet) {
         setSyncApiUrl('');
         setSyncToken('');
       }
-      onDataChange();
-      return onTriggerSync('同步設定後立即同步');
     }
-    const next = { apiUrl: syncApiUrl.trim(), token: syncToken.trim() };
-    await db.transaction('rw', db.settings, async () => {
-      if (!sameCredentials(await readCredentials(), savedCredentials.current)) {
-        throw new Error('同步設定已變更，請重新載入後再設定');
-      }
-      await db.settings.bulkPut([
-        { key: 'syncApiUrl', value: next.apiUrl },
-        { key: 'syncToken', value: next.token }
-      ]);
-    });
-    savedCredentials.current = next;
     onDataChange();
+    if (!staging && (!next.apiUrl || !next.token)) {
+      return { total: 0, failed: 0, skippedOffline: false };
+    }
     return onTriggerSync('同步設定後立即同步');
   };
 
@@ -442,7 +421,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             testSheetEnabled={testSheetEnabled}
             syncApiUrl={syncApiUrl}
             syncToken={syncToken}
-            setSyncApiUrl={setSyncApiUrl}
+            setSyncApiUrl={value => {
+              if (value.trim() !== syncApiUrl.trim()) setSyncToken('');
+              setSyncApiUrl(value);
+            }}
             setSyncToken={setSyncToken}
             onSaveSyncConfig={saveSyncConfig}
             onOpenSyncProgress={onOpenSyncProgress}

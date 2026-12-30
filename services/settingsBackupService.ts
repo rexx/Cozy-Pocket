@@ -1,4 +1,4 @@
-import { cleanCredential, readCredentials, type Credentials } from './syncCredentialsService';
+import { cleanCredential, finishCredentialChange, generationKey, readCredentials, type Credentials } from './syncCredentialsService';
 import { isPullReport } from './pullReportValidationService';
 import { channel } from '../channel';
 import { format } from 'date-fns';
@@ -60,7 +60,7 @@ export const buildSettingsBackup = async (
 ): Promise<SettingsBackupFile> => {
   if (channel) throw new Error('測試版不支援設定備份');
   const storedSettings = await db.settings.toArray();
-  const excludedKeys = new Set<string>();
+  const excludedKeys = new Set<string>([generationKey]);
   if (!options.includeGeminiApiKey) excludedKeys.add(GEMINI_API_KEY_SETTING_KEY);
   if (!options.includeSyncToken) excludedKeys.add(SYNC_TOKEN_SETTING_KEY);
 
@@ -96,7 +96,7 @@ const sanitizeSettings = (raw: unknown): { settings: AppSetting[]; skipped: numb
   const settings: AppSetting[] = [];
   let skipped = 0;
   for (const entry of raw) {
-    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || !('value' in entry)) {
+    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || entry.key === generationKey || !('value' in entry)) {
       skipped++;
       continue;
     }
@@ -209,17 +209,19 @@ export const restoreSettingsBackup = async (
   backup: SettingsBackupFile, expectedAction?: SyncAction
 ): Promise<SettingsBackupRestoreResult> => {
   if (channel) throw new Error('測試版不支援還原設定');
-  return db.transaction('rw', db.settings, db.pullReports, async () => {
-    const plan = planSync(backup.settings, await readCredentials());
+  return db.transaction('rw', [db.settings, db.transactions, db.pullReports], async () => {
+    const current = await readCredentials();
+    const plan = planSync(backup.settings, current);
     if (expectedAction !== undefined && expectedAction !== plan.action) {
       throw new Error('同步設定已變更，請重新選檔預覽');
     }
     const settings = backup.settings.filter(s =>
-      s.key !== SYNC_TOKEN_SETTING_KEY || plan.action === 'replace'
+      s.key !== generationKey && (s.key !== SYNC_TOKEN_SETTING_KEY || plan.action === 'replace')
     ).map(s => s.key === SYNC_API_URL_SETTING_KEY || s.key === SYNC_TOKEN_SETTING_KEY
       ? { key: s.key, value: cleanCredential(s.value) } : s);
     if (plan.action === 'disable') await db.settings.delete(SYNC_TOKEN_SETTING_KEY);
     if (settings.length) await db.settings.bulkPut(settings);
+    if (plan.action !== 'unchanged') await finishCredentialChange(current);
     const reports = backup.pullReports ?? [];
     if (!reports.every(isPullReport)) throw new Error('同步紀錄格式錯誤');
     if (reports.length) await db.pullReports.bulkPut(reports);

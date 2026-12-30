@@ -9,7 +9,7 @@ import { db } from '../db';
 
 vi.mock('../services/dialogService', () => ({ confirmAction: vi.fn() }));
 vi.mock('../db', () => ({ db: {
-  transaction: (_mode, _settings, _reports, run) => run(),
+  transaction: (_mode, _tables, run) => run(),
   settings: { bulkGet: async () => [], bulkPut: vi.fn() },
 } }));
 
