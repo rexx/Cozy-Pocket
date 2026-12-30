@@ -9,7 +9,8 @@
  * 1) Open your Google Sheet -> Extensions -> Apps Script
  * 2) Paste this file content
  * 3) Set Script Property: SYNC_TOKEN = <your token>
- * 4) Deploy Web App (Execute as: Me, Who has access: Anyone)
+ * 4) Services -> Add Google Sheets API v4 (Sheets). See cloud-sync-specification.md §9.
+ * 5) Deploy Web App (Execute as: Me, Who has access: Anyone)
  */
 
 const TOKEN_PROPERTY_KEY = 'SYNC_TOKEN';
@@ -95,12 +96,19 @@ function parseRequestBody(e) {
 }
 
 function processCreateItems(ss, items) {
+  if (typeof Sheets === 'undefined') {
+    return items.map(item => ({
+      id: String((item && item.id) || '').trim(), status: 'error',
+      message: 'Enable the Google Sheets API v4 advanced service (Sheets) before syncing.',
+    }));
+  }
   const results = [];
   const yearState = {};
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i] || {};
-    const id = String(item.id || '').trim();
+    const rawId = String(item.id || '');
+    const id = rawId.trim(); // Keep the existing lookup key, store the original text.
     if (!id) {
       results.push({ id: '', status: 'error', message: 'Missing id' });
       continue;
@@ -115,8 +123,7 @@ function processCreateItems(ss, items) {
           recordMap: loadRecordMap(sheet),
           rowsToAppend: [],
           rowsToUpdate: [],
-          appendItemIds: [],
-          updateItemIds: [],
+          resultIndexes: [],
         };
       }
 
@@ -126,10 +133,13 @@ function processCreateItems(ss, items) {
       const incomingVersion = toNumber(item.version, 1);
       const incomingReadableDateTime = String(item.readableDateTime || formatReadableDateTime(incomingTimestamp));
 
+      // JSON would encode NaN/Infinity as null, which the Values API skips.
+      const amount = Number(item.amount || 0);
+      if (!isFinite(amount)) throw new Error('Invalid amount');
       const row = [
-        id,
+        rawId,
         String(item.type || ''),
-        Number(item.amount || 0),
+        amount,
         String(item.currency || ''),
         String(item.categoryId || ''),
         String(item.subCategoryId || ''),
@@ -144,10 +154,10 @@ function processCreateItems(ss, items) {
         incomingVersion,
       ];
 
+      state.resultIndexes.push(results.length);
       const existing = state.recordMap[id];
       if (!existing) {
         state.rowsToAppend.push(row);
-        state.appendItemIds.push(id);
         state.recordMap[id] = {
           row: -1,
           appendIndex: state.rowsToAppend.length - 1,
@@ -163,7 +173,6 @@ function processCreateItems(ss, items) {
       if (decision === 'update') {
         if (existing.row > 1) {
           state.rowsToUpdate.push({ row: existing.row, values: row });
-          state.updateItemIds.push(id);
         } else if (typeof existing.appendIndex === 'number') {
           state.rowsToAppend[existing.appendIndex] = row;
         }
@@ -188,45 +197,40 @@ function processCreateItems(ss, items) {
     }
   }
 
-  // Bulk append per year tab to reduce API calls.
+  // One RAW request per year for both updates and appends.
   Object.keys(yearState).forEach(function (year) {
     const state = yearState[year];
 
+    if (!state.rowsToUpdate.length && !state.rowsToAppend.length) return;
     try {
-      state.rowsToUpdate.forEach(function (entry) {
-        state.sheet.getRange(entry.row, 1, 1, SHEET_HEADERS.length).setValues([entry.values]);
+      // Publish new tabs and headers before crossing from SpreadsheetApp to Sheets v4.
+      SpreadsheetApp.flush();
+      const data = state.rowsToUpdate.map(entry => rawRange(year, entry.row, [entry.values]));
+      if (state.rowsToAppend.length) {
+        data.push(rawRange(year, state.sheet.getLastRow() + 1, state.rowsToAppend));
+      }
+      // setValues interprets leading "=" as a formula. RAW preserves JSON string/number types.
+      Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: data }, ss.getId());
+    } catch (err) {
+      // A duplicate may have been skipped against a pending write that just failed.
+      const failed = new Set(state.resultIndexes.filter(i => results[i].status === 'success')
+        .map(i => results[i].id));
+      const message = 'Write failed for sheet ' + year + ': ' + String(err && err.message ? err.message : err);
+      state.resultIndexes.forEach(i => {
+        const result = results[i];
+        if (failed.has(result.id) && result.status !== 'error') {
+          results[i] = { id: result.id, status: 'error', message: message };
+        }
       });
-    } catch (err) {
-      markBatchFailure(results, state.updateItemIds, 'Update failed', year, err);
-    }
-
-    if (!state.rowsToAppend.length) return;
-
-    try {
-      const startRow = state.sheet.getLastRow() + 1;
-      const range = state.sheet.getRange(startRow, 1, state.rowsToAppend.length, SHEET_HEADERS.length);
-      range.setValues(state.rowsToAppend);
-    } catch (err) {
-      markBatchFailure(results, state.appendItemIds, 'Append failed', year, err);
     }
   });
 
   return results;
 }
 
-function markBatchFailure(results, ids, action, year, err) {
-  const errMessage = String(err && err.message ? err.message : err);
-  const message = action + ' for sheet ' + year + ': ' + errMessage;
-
-  for (let i = 0; i < ids.length; i++) {
-    const id = ids[i];
-    for (let j = results.length - 1; j >= 0; j--) {
-      if (results[j].id === id) {
-        results[j] = { id: id, status: 'error', message: message };
-        break;
-      }
-    }
-  }
+function rawRange(year, firstRow, values) {
+  const lastRow = firstRow + values.length - 1;
+  return { range: "'" + year + "'!A" + firstRow + ':O' + lastRow, values: values };
 }
 
 function deriveYear(item) {
@@ -256,7 +260,7 @@ function getOrCreateYearSheet(ss, year) {
 }
 
 function loadRecordMap(sheet) {
-  const map = {};
+  const map = Object.create(null);
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return map;
 
