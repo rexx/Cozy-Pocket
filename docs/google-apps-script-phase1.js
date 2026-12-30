@@ -1,5 +1,6 @@
 /**
  * Cozy Pocket - Google Apps Script (Phase 1)
+ * - action: "recurringV1" (single-writer rule snapshots)
  * - action: "create" (upsert by id)
  * - action: "get" (fetch by year for manual year sync)
  * - payload: { token, action, items?: Transaction[], year?: string }
@@ -51,13 +52,16 @@ function doPost(e) {
     }
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (body.action === 'recurringV1') {
+      return json(withSheetLock(() => recurringExchange(ss, body)));
+    }
     if (body.action === 'create') {
       const items = Array.isArray(body.items) ? body.items : [];
       if (items.length === 0) {
         return json({ status: 'error', message: 'items is required and must be a non-empty array' });
       }
 
-      const results = processCreateItems(ss, items);
+      const results = withSheetLock(() => processCreateItems(ss, items));
       return json({ status: 'success', results: results });
     }
 
@@ -70,7 +74,7 @@ function doPost(e) {
       return json({ status: 'success', year: year, items: processGetItems(ss, year) });
     }
 
-    return json({ status: 'error', message: 'Invalid action. Supported actions: create, get.' });
+    return json({ status: 'error', message: 'Invalid action. Supported actions: create, get, recurringV1.' });
   } catch (err) {
     return json({ status: 'error', message: String(err && err.message ? err.message : err) });
   }
@@ -348,4 +352,144 @@ function pad2(n) {
 function json(obj) {
   // 200-wrapping: always return HTTP 200 with status in JSON body.
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// One bound script per spreadsheet. The writer verifier is never returned.
+function withSheetLock(task) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const result = task();
+    SpreadsheetApp.flush();
+    return result;
+  } finally { lock.releaseLock(); }
+}
+
+// Receipt insertion order is append-only. Only release advances this prefix.
+// The original proof stays immutable even when the transaction is edited.
+function verifyRecurringRows(ss, data, verified = 0, evidence = {}) {
+  const targets = Object.entries(data.receipts).filter(pair => pair[1] !== 'skip');
+  if (!targets.length) return;
+  const byId = new Map();
+  for (const sheet of ss.getSheets()) {
+    if (!/^\d{4}$/.test(sheet.getName())) continue;
+    for (const row of processGetItems(ss, sheet.getName())) {
+      byId.set(row.id, byId.has(row.id) ? null : JSON.stringify(SHEET_HEADERS
+        .filter(k => k !== 'readableDateTime').map(k => row[k])));
+    }
+  }
+  const sealed = new Set(Object.keys(data.receipts).slice(0, verified));
+  for (const [key,id] of targets) {
+    const current = byId.get(id);
+    const original = data.proofs[key];
+    const observed = Object.prototype.hasOwnProperty.call(evidence, key) ? evidence[key] : original;
+    if (!original || !current || observed !== current) throw Error('Unverified transaction');
+    if (original === current) continue;
+    const prior = JSON.parse(original);
+    const row = JSON.parse(current);
+    // The occurrence key and transaction ID are immutable. Transaction time
+    // is editable. Only a successor accepted by the normal GAS writer can
+    // differ from the sealed proof; a tie would skip, not replace, the row.
+    if (!sealed.has(key) || !Array.isArray(prior) || prior.length !== 14 ||
+        prior[0] !== id || row[0] !== id || !Number.isFinite(row[9]) || row[9] <= 0 ||
+        !Number.isSafeInteger(prior[13]) || prior[13] < 1 || !Number.isSafeInteger(prior[12]) ||
+        !Number.isSafeInteger(row[13]) || !Number.isSafeInteger(row[12]) ||
+        resolveSyncDecision({ version: prior[13], updatedAt: prior[12] }, row[13], row[12]) !== 'update' ||
+        !['支出','收入'].includes(row[1]) || !Number.isFinite(row[2]) ||
+        !row[3] || !row[4] || !row[10]) throw Error('Unverified transaction');
+  }
+}
+
+function validateRecurring(old, next) {
+  if (!next || !Array.isArray(next.rules) || !Array.isArray(next.removed) ||
+      !next.receipts || typeof next.receipts !== 'object' || Array.isArray(next.receipts) ||
+      typeof next.proofs !== 'object' || Array.isArray(next.proofs) || !Number.isSafeInteger(next.revision) || next.revision < 1 ||
+      !next.zone || !next.proofs || Object.keys(next.receipts).length !== next.receiptCount ||
+      Object.keys(next).some(k => !['rules','zone','revision','receipts','receiptCount','removed','proofs'].includes(k))) throw Error('Invalid snapshot');
+  const ids = next.rules.map(r => r.id).concat(next.removed);
+  const posted = Object.values(next.receipts).filter(id => id !== 'skip');
+  if (new Set(ids).size !== ids.length || new Set(posted).size !== posted.length ||
+      posted.some(id => !/^\d{13}$/.test(id))) throw Error('Repeated identity');
+  if (!old) return;
+  const keys = Object.keys(next.receipts);
+  if (Object.keys(old.receipts).some((key, index) => key !== keys[index])) throw Error('Reordered receipts');
+  if (old.zone !== next.zone || old.revision > next.revision ||
+      (old.revision === next.revision && JSON.stringify(old) !== JSON.stringify(next)) ||
+      old.removed.some(id => !next.removed.includes(id)) ||
+      old.rules.some(r => !ids.includes(r.id)) ||
+      Object.keys(old.receipts).some(k => old.receipts[k] !== next.receipts[k] ||
+        old.proofs[k] !== next.proofs[k])) throw Error('Stale or divergent history');
+}
+
+function recurringExchange(ss, req) {
+  const name = '_CozyRecurringV1';
+  let sheet = ss.getSheetByName(name);
+  let state = sheet ? JSON.parse(sheet.getRange(1, 1).getValue()) : null;
+  if (sheet) {
+    if (!state || !state.id || !Number.isSafeInteger(state.epoch) || state.epoch < 1 ||
+        !Array.isArray(state.retired) || typeof state.holder !== 'string' ||
+        (!state.holder && !state.retired.length)) throw Error('Incomplete recurring state');
+    validateRecurring(null, state.data);
+    if (state.verified !== undefined && (!Number.isSafeInteger(state.verified) ||
+        state.verified < 0 || state.verified > state.data.receiptCount ||
+        (state.verified && !state.retired.length))) throw Error('Invalid release history');
+  }
+  const key = typeof req.writer === 'string' && req.writer.length === 36
+    ? Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, req.writer)) : '';
+  const reply = () => ({ status: 'success', protocol: 1, book: state ? {
+    verified: state.verified || 0,
+    overhead: JSON.stringify(state).length - JSON.stringify(state.data).length,
+    id: state.id, epoch: state.epoch, released: !state.holder, data: state.data,
+    mine: !!key && state.holder === key,
+  } : null });
+  if (req.op === 'read') return reply();
+  if (!key) throw Error('Writer required');
+  if (req.op === 'init') {
+    if (sheet) throw Error('Already initialized');
+    validateRecurring(null, req.data);
+    state = { id: Utilities.getUuid(), epoch: 1, holder: key, retired: [], data: req.data };
+  } else {
+    if (!state || state.id !== req.id || state.epoch !== req.epoch ||
+        state.data.revision !== req.base) throw Error('Refresh required');
+    if (req.op === 'verifyClaim') {
+      if (state.holder !== key) throw Error('Not writer');
+      verifyRecurringRows(ss, state.data, state.verified, req.evidence);
+      return reply();
+    }
+    if (req.op === 'preflight') {
+      if (state.holder !== key) throw Error('Not writer');
+      validateRecurring(state.data, req.data);
+      verifyRecurringRows(ss, req.data, state.verified, req.evidence);
+      const released = { ...state, verified: req.data.receiptCount, data: req.data, epoch: state.epoch + 1,
+        holder: '', retired: state.retired.concat(key) };
+      if (JSON.stringify({ ...released, holder: key, epoch: released.epoch + 1 }).length > 45000) throw Error('Recurring capacity exceeded');
+      return { ...reply(), ready: true };
+    }
+    if (req.op === 'fence') {
+      // Invalidate even a delayed release before permitting local writes again.
+      if (state.holder !== key) throw Error('Not writer');
+      state.epoch++;
+    } else if (req.op === 'claim') {
+      if (state.holder || state.retired.includes(key)) throw Error('Not released');
+      verifyRecurringRows(ss, state.data, state.verified, req.evidence);
+      state.holder = key;
+      state.epoch++;
+    } else {
+      if (state.holder !== key || !['put','release'].includes(req.op)) throw Error('Not writer');
+      validateRecurring(state.data, req.data);
+      state.data = req.data;
+      if (req.op === 'release') {
+        verifyRecurringRows(ss, state.data, state.verified, req.evidence);
+        state.verified = state.data.receiptCount;
+        state.retired.push(state.holder);
+        state.holder = '';
+        state.epoch++;
+      }
+    }
+  }
+  const encoded = JSON.stringify(state);
+  if (encoded.length > 45000) throw Error('Recurring capacity exceeded');
+  if (!sheet) sheet = ss.insertSheet(name);
+  sheet.getRange(1, 1).setValue(encoded);
+  return reply();
 }

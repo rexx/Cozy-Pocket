@@ -349,8 +349,8 @@ this.version(2).stores({
 
 ### 6.12 設定頁區段化
 *   `SettingsPage` 目前作為設定 container，支援設定首頁與設定子頁，不使用 tabs。
-*   設定首頁只保留入口卡片；`PreferencesSection`、`AiSection`、`SyncSection`、`TagManagementSection`、`MerchantManagementSection`、`ImportExportSection`、`DangerZoneSection` 由各自設定子頁呈現。
-*   `App.tsx` 以 `settings-preferences`、`settings-ai`、`settings-sync`、`settings-tags`、`settings-merchant`、`settings-import-export`、`settings-danger` 等 view 管理設定子頁導覽與 history state。
+*   設定首頁只保留入口卡片；`PreferencesSection`、`RecurringSection`、`AiSection`、`SyncSection`、`TagManagementSection`、`MerchantManagementSection`、`ImportExportSection`、`DangerZoneSection` 由各自設定子頁呈現。
+*   `App.tsx` 以 `settings-preferences`、`settings-recurring`、`settings-ai`、`settings-sync`、`settings-tags`、`settings-merchant`、`settings-import-export`、`settings-danger` 等 view 管理設定子頁導覽與 history state。
 *   `SettingsPage` 會依設定子頁顯示置中的頁面副標題，並用與入口圖示一致的背景 glow。設定子頁內容使用玻璃感功能子卡牌，不再額外包一層重複標題的外框卡牌。
 *   設定首頁與設定子頁標題／副標題共用 `components/settings/settingsSectionCopy.ts`，避免入口卡片與子頁文案分歧。
 *   `PreferencesSection` 會分成「Payment Method Display」、「Home Navigation Buttons」、「Error Banner (Debug)」與「Currency Options」四張功能子卡牌；支付方式支援文字／圖示切換，首頁左右導覽按鈕支援顯示／隱藏切換（預設顯示），錯誤訊息紅色區塊支援顯示／隱藏切換（預設隱藏），幣別清單預設直接展開。
@@ -374,7 +374,7 @@ this.version(2).stores({
 **偏好的儲存位置**
 
 *   所有設定與偏好都存在 Dexie `settings` 表：`defaultCurrency`、`enabledCurrencies`、`paymentMethodDisplayMode`、`homeNavArrowsVisible`、`errorBannerVisible`、`homeCalendarViewMode`、`statsExcludedSubCategoryKeys`、`geminiApiKey`、`syncApiUrl`、`syncToken`。
-*   正常使用路徑不會往 `localStorage` 寫入任何設定。唯一還在使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`）。重置只移除此版本的 mock 與舊偏好 keys。
+*   正常使用路徑不會往 `localStorage` 寫入任何設定。指定裝置的擁有者標記與各端點執行憑證存於 localStorage。其他使用 `localStorage` 的是 `mock://cloud-sync` 假後端的狀態 key（`cozy-pocket.mock-cloud-sync.v1`）。重置只移除此版本的 mock、裝置憑證、擁有者標記與舊偏好 keys。
 *   `homeCalendarViewMode` 與 `statsExcludedSubCategoryKeys` 原本存在 `localStorage`。`preferences.ts` 的 `migrateLegacyLocalStoragePreferences()` 會在開機讀設定前執行一次性遷移：`settings` 已有該 key 就跳過（既有值永遠優先），寫入成功後才刪除 `localStorage` 原值，中途失敗時原值仍在、下次開機重試。
 *   兩者的寫入都由 change handler 負責而非 `useEffect`：effect 會在 mount 時一併觸發，與開機讀取形成 race，把預設值寫回去蓋掉已存的偏好。
 
@@ -382,7 +382,7 @@ this.version(2).stores({
 
 *   交易與設定分成兩個檔案：交易走既有的 `cozy_pocket_backup_YYYYMMDD.csv`，設定走新的 `cozy_pocket_settings_YYYYMMDD.json`。
 *   JSON 結構為 `schemaVersion`（目前 1）、`exportedAt`（ISO 8601）、`dbVersion`（Dexie schema 版本）、`settings`（`{ key, value }` 陣列），另有選配的 `pullReports`。
-*   匯出時整張 `settings` 表 dump，不使用 key 白名單，日後新增的設定 key 會自動納入備份。
+*   匯出時將 `cozy.recurring.v1` 另存為不含執行權的 `recurring` 快照，其餘 `settings` 依選項匯出，不使用 key 白名單，日後新增的設定 key 會自動納入備份。
 *   `geminiApiKey`、`syncToken`、`pullReports` 為三個獨立勾選框，**預設皆不勾**。前兩者是明文金鑰，勾選任一項時面板會顯示明文金鑰警告；`pullReports` 是同步稽核歷史而非設定。
 
 **還原**
@@ -507,3 +507,18 @@ App 內建重置按鈕：
 補充：
 *   若目前離線，上述同步會改為跳過並保留 `pending` 狀態，不視為資料遺失。
 *   恢復連線後，App 啟動補送或手動同步都會重新嘗試待同步資料。
+
+
+### 重複事件（單一執行裝置）
+
+從「資料與設定 → 重複事件」指定唯一執行裝置。新增每週或每月規則後，開啟 App 時首頁會提醒到期項目。逐期選擇入帳或略過，只有確認才建立交易。月份不足時取最後一天，下月恢復原日。日期以指定裝置建立時的時區為準，時區不同會暫停。
+
+需使用支援 recurringV1 的個人 GAS、HTTPS 同步設定及支援 Web Locks 的瀏覽器。PR 預覽僅支援模擬交易，staging 須另設測試專用 GAS。舊機先同步規則，其他裝置按「同步規則」取得唯讀副本。待確認清單依規則、日期與處理紀錄計算。交易獨立傳送，請按年拉取。離線變更請在恢復連線後再同步。設定備份含規則與入帳明細，僅能還原至空白規則庫，沒有執行權，請妥善保管。
+
+換機前請先補送交易、同步規則，再永久停止舊機並確認同步成功。新機須使用相同時區，同步規則、拉取所有相關年度交易，再連線核對接手。舊機遺失、交易遭修改或缺少原始核對資料時可能無法交接。請勿另設新端點或清除雲端紀錄來繞過限制。
+
+交接需要連線。首次核對的交易已修改、已刪除、未同步或無法核對時，預檢失敗，舊機仍可操作。送出釋出請求後若網路中斷，舊機會保留「交接結果待確認」。重新連線後按「同步規則」核對並重試，或按「核對並取消交接」。只有伺服器確認舊機仍有執行權並使先前請求失效後才能恢復。已釋出就無法取消。
+
+若釋出後有其他裝置修改已核對的交易，請在接手機重新拉取該年度，確認已同步後再按「核對並接手」。系統會比對最新交易，保留原始入帳紀錄與後續編輯。交易時間可以修改。版本較高，或版本相同且更新時間較晚時，能以已同步的新內容核對。若交易版本倒退、同版本同更新時間卻內容不同、找不到交易或 ID 重複，會停止交接，請保留原資料並聯絡維護者核對。
+
+規則庫接近單格 45,000 字元上限時，請在 38,000 字元預警後先完成同步、匯出交易和設定、核對副本並暫停新增與入帳。請維護者先規劃及驗證保留完整歷史的擴容遷移。勿刪除處理紀錄、清空 A1、重設或改用新端點。為保留交接空間，預估超過 44,900 字元的本機規則變更會回滾，入帳也不會產生交易。

@@ -10,6 +10,9 @@
 - 🟡 檢視真實資料分布下的 `TransactionItem` 版面（名稱、商家長度、Tag 數量、副標題密度）；待使用者提供適當的去識別資料或分布摘要，先不修改 UI。
 - 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 - 🟡 週期交易的跨裝置確認／略過衝突解決：先定義期別識別與確認／略過／刪除／編輯的裁決規則、離線雙裝置及重試情境。#24 保留單一執行裝置限制，不在此階段解除。
+  - 評估同一期別（規則 ID ＋排定日期）使用固定交易 ID 與既有 ID 碰撞、版本衝突判定的相容性。兩機確認同一期須合併為一筆交易，確認與略過衝突時須明訂裁決規則與使用者可見結果。
+  - 定義編輯的版本優先順序與刪除標記（tombstone）如何阻擋過期更新，避免重複入帳、已刪規則或已處理期別復活。
+  - 雙裝置合成測試須涵蓋離線操作、相反同步順序、延遲送達及重試，確認兩端交易與處理紀錄最終一致。通過上述測試及既有 CSV、GAS 15 欄與版本契約驗證後，才可放寬單一執行裝置限制。
 - 🟡 舊版不支援 Navigation API 的瀏覽器在歷史紀錄遭裁切且僅剩前進紀錄時，頁內返回仍可能停在子頁；#25 的一般重載返回修正不受影響，待另案評估。
 
 ## 已開 PR（待整合／審查／驗收）
@@ -17,7 +20,7 @@
 - 🔴 [#11 非首頁頁面與交易表單 Lazy Loading](https://github.com/rexx/Cozy-Pocket/pull/11)：已完成載入策略及首屏／預快取量測，待整合最新 main、實機離線啟動和更新驗收。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)、[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
 - 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。待整合最新 main；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
 - 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已整合 #18，待複審及驗收。整合前的 Preview 未包含本次更新。（計劃：[tag-detail-page.md](docs/todo-references/tag-detail-page.md)）
-- 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；最新修正 CI 通過，待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
+- 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；[設計與測試](docs/todo-references/recurring-events.md)待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
 
 ## 已合併（待驗收或發布，不重做）
 
