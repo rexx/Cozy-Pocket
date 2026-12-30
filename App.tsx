@@ -1,4 +1,4 @@
-
+import { saveRevision, canRestore } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -10,7 +10,7 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
+import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, PullReportEntry, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
@@ -661,23 +661,19 @@ const App: React.FC = () => {
     return false;
   };
 
-  const updateTransaction = async (updatedTx: Transaction) => {
+  const commitRevision = async (expected: Transaction, source: Transaction, restore: boolean) => {
     try {
-      const existing = transactions.find(t => t.id === updatedTx.id);
-      const nextVersion = (existing?.version || 0) + 1;
-      const merged: Transaction = {
-        ...existing,
-        ...updatedTx,
-        updatedAt: Date.now(),
-        version: nextVersion,
-        syncStatus: 'pending',
-        lastSyncError: undefined,
-      };
-      await db.transactions.put(merged);
-      setTransactions(prev => prev.map(t => t.id === updatedTx.id ? merged : t));
-      selectTransactionDate(merged);
-      clearEditingTransaction();
-      showToast('已儲存修改');
+      const merged = await saveRevision(expected, source);
+      if (!merged) {
+        showToast('交易已變更或已刪除，請先檢查最新交易');
+        return false;
+      }
+      setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
+      if (!restore) {
+        selectTransactionDate(merged);
+        clearEditingTransaction();
+      }
+      showToast(restore ? '已還原交易' : '已儲存修改');
 
       void (async () => {
         if (isOffline()) {
@@ -692,9 +688,27 @@ const App: React.FC = () => {
       })();
       return true;
     } catch (err: any) {
+      showToast('交易寫入失敗');
       setCapturedErrors(prev => [...prev, `Update Error: ${err.message}`]);
       return false;
     }
+  };
+
+  const updateTransaction = (updated: Transaction) =>
+    editingTransaction ? commitRevision(editingTransaction, updated, false) : Promise.resolve(false);
+
+  const editReportTransaction = async (id: string) => {
+    try {
+      const latest = await db.transactions.get(id);
+      if (latest) handleEditItem(latest);
+      else showToast('本機已無這筆交易');
+    } catch {
+      showToast('無法讀取本機交易');
+    }
+  };
+
+  const restoreTransaction = async (entry: PullReportEntry) => {
+    if (canRestore(entry)) await commitRevision(entry.after, entry.before, true);
   };
 
   const deleteTransaction = async (id: string) => {
@@ -980,6 +994,8 @@ const App: React.FC = () => {
         <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
           <PullReportsPage
             reports={pullReports}
+            onEdit={editReportTransaction}
+            onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
             onClose={() => navigateBack('settings')}
             onDeleteReport={deletePullReport}

@@ -1,3 +1,5 @@
+import { canRestore, changes } from '../services/transactionRevision';
+import { confirmAction } from '../services/dialogService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
 import { PullReport, PullReportEntry, Transaction } from '../types';
@@ -6,6 +8,8 @@ import TransactionItem from './TransactionItem';
 
 interface PullReportsPageProps {
   reports: PullReport[];
+  onEdit: (id: string) => Promise<void>;
+  onRestore: (entry: PullReportEntry) => Promise<void>;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
   focusReportId?: string;
@@ -103,12 +107,12 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 };
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
-  reports,
+  reports, onEdit, onRestore,
   onClose,
   onDeleteReport,
   focusReportId,
 }) => {
-  const [selectedReportId, setSelectedReportId] = useState<string>(reports[0]?.id || '');
+  const [selectedReportId, setSelectedReportId] = useState<string>(focusReportId || reports[0]?.id || '');
   const [reportIdPendingDelete, setReportIdPendingDelete] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -120,13 +124,11 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     }
 
     setSelectedReportId((current) => (
-      focusReportId && reports.some((report) => report.id === focusReportId)
-        ? focusReportId
-        : current && reports.some((report) => report.id === current)
+      current && reports.some((report) => report.id === current)
         ? current
         : reports[0].id
     ));
-  }, [focusReportId, reports]);
+  }, [reports]);
 
   const selectedReport = useMemo(() => {
     return reports.find((report) => report.id === selectedReportId) || reports[0] || null;
@@ -153,6 +155,28 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     if (!selectedReport || !selectedCategory) return [];
     return selectedReport.entries.filter((entry) => entryMatchesCategory(entry, selectedCategory));
   }, [selectedCategory, selectedReport]);
+
+  const restoring = React.useRef(false);
+  const confirmRestore = async (entry: PullReportEntry) => {
+    if (restoring.current || !canRestore(entry)) return;
+    restoring.current = true;
+    try {
+      const details = changes(entry.after, entry.before)
+        .map(d => d.label + '：' + d.before + ' → ' + d.after);
+      if (await confirmAction({
+        title: '還原交易？',
+        text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n'),
+        confirmButtonText: '確認還原',
+      })) await onRestore(entry);
+    } finally {
+      restoring.current = false;
+    }
+  };
+
+  const editButton = (id: string) => (
+    <button type="button" className="min-h-11 rounded-xl bg-cyan-400/10 px-3 text-sm font-bold text-cyan-200"
+      onClick={() => void onEdit(id)}>編輯交易</button>
+  );
 
   const handleDelete = async () => {
     if (!reportIdPendingDelete) return;
@@ -277,7 +301,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
 
                   {selectedCategory && (
                     <div className="mt-6">
-                      <div className="space-y-4">
+                      <div className="space-y-4 [overflow-wrap:anywhere]">
                         {selectedEntries.length === 0 ? (
                           <div className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs font-bold text-slate-500">
                             這個分類沒有可顯示的項目
@@ -292,6 +316,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                   <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">
                                     ID {entry.transactionId}
                                   </span>
+                                  <div className="mt-2">{editButton(entry.transactionId)}</div>
                                 </div>
                               ))}
                             </div>
@@ -349,6 +374,14 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                     </div>
                                   )}
 
+                                  {showTwoSnapshots && before && after && changes(before, after).map(diff => (
+                                    <div key={diff.label} className="rounded-2xl border-l-4 border-amber-300 bg-amber-300/10 p-3 text-sm">
+                                      <strong className="text-amber-200">{diff.label}有變更</strong>
+                                      <div className="mt-2 whitespace-pre-wrap"><b>Before　</b>{diff.before}</div>
+                                      <div className="mt-1 whitespace-pre-wrap text-cyan-100"><b>→ After　</b>{diff.after}</div>
+                                    </div>
+                                  ))}
+
                                   {showSingleAfter && after && (
                                     <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
                                       {metaSlot}
@@ -375,6 +408,15 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                       )}
                                     </div>
                                   )}
+                                  <div className="flex flex-wrap gap-2">
+                                    {editButton(entry.transactionId)}
+                                    {canRestore(entry) && (
+                                      <button type="button" onClick={() => void confirmRestore(entry)}
+                                        className="min-h-11 rounded-xl border border-amber-300/40 px-3 text-sm font-bold text-amber-200">
+                                        還原交易
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })
