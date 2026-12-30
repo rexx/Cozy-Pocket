@@ -147,7 +147,7 @@ interface AddTransactionModalProps {
   onClose: () => void;
   onAdd: (transaction: Omit<Transaction, 'id'>) => Promise<boolean>;
   onUpdate?: (transaction: Transaction) => Promise<boolean>;
-  onDelete?: (id: string) => void;
+  onDelete?: (expected: Transaction) => Promise<void>;
   onDuplicate?: (transaction: Transaction) => void;
   onRetrySyncTransaction?: (id: string) => Promise<void>;
   initialDate: Date;
@@ -672,7 +672,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         icon: 'warning',
       });
       if (confirmed) {
-        onDelete(editingTransaction.id);
+        await onDelete(editingTransaction);
         onClose();
       }
     }

@@ -1024,6 +1024,17 @@ const markFailedEntry = (
   summary.failed += 1;
 };
 
+// Select and mark a single consistent batch before dispatch. Never keep the
+// IndexedDB lock over the network request. ACKs recheck each sent revision.
+const prepareUploadBatch = (candidates: Transaction[]) =>
+  db.transaction('rw', db.transactions, async () => {
+    const batch: Transaction[] = [];
+    for (const item of candidates) {
+      if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
+    }
+    return batch;
+  });
+
 export const syncCreateItems = async (
   transactions: Transaction[],
   onProgress?: SyncProgressCallback
@@ -1065,18 +1076,12 @@ export const syncCreateItems = async (
     return offlineResults;
   }
 
-  for (const item of items) await updateUploadStatus(item, 'syncing');
+  const batch = await prepareUploadBatch(items);
+  const results = await syncCreateItemsWithConfig(config, batch);
+  await applyResultsToLocal(batch, results);
   onProgress?.({
-    processed: 0,
-    total,
-    failed: 0,
-  });
-
-  const results = await syncCreateItemsWithConfig(config, items);
-  await applyResultsToLocal(items, results);
-  onProgress?.({
-    processed: total,
-    total,
+    processed: batch.length,
+    total: batch.length,
     failed: results.filter((result) => result.status === 'error').length,
   });
   return results;
@@ -1104,18 +1109,7 @@ export const syncPendingTransactions = async (
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
     const candidates = pending.slice(i, i + BATCH_SIZE);
-    const batch: Transaction[] = [];
-    // Recheck the whole batch after earlier requests, without holding a lock over fetch.
-    await db.transaction('rw', db.transactions, async () => {
-      for (const item of candidates) {
-        if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
-      }
-    });
-    onProgress?.({
-      processed,
-      total: pending.length,
-      failed,
-    });
+    const batch = await prepareUploadBatch(candidates);
     const batchResults = await syncCreateItemsWithConfig(config, batch);
     await applyResultsToLocal(batch, batchResults);
     allResults.push(...batchResults);

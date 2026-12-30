@@ -11,7 +11,7 @@ const keys = Object.keys(fields) as (keyof typeof fields)[];
 
 export function changes(before: Transaction, after: Transaction) {
   const display = (tx: Transaction, key: keyof typeof fields) => {
-    if (key === 'timestamp') return formatReadableDateTime(tx.timestamp);
+    if (key === 'timestamp') return formatReadableDateTime(tx.timestamp) + ':' + String(toEpochSeconds(tx.timestamp) % 60).padStart(2, '0');
     if (key === 'amount') return tx.currency + ' ' + tx.amount;
     return String(tx[key] || '（空白）');
   };
@@ -40,11 +40,23 @@ export function canRestore(entry: PullReportEntry): entry is PullReportEntry & {
 
 // Serialize competing tabs. Sync acknowledgments may change local status without
 // invalidating an edit, but even a same-version business change invalidates it.
+export function matchesRevision(current: Transaction | undefined, expected: Transaction): boolean {
+  return !!current && current.id === expected.id && current.version === expected.version &&
+    current.updatedAt === expected.updatedAt && keys.every(k => current[k] === expected[k]);
+}
+
+export function deleteRevision(expected: Transaction) {
+  return db.transaction('rw', db.transactions, async () => {
+    if (!matchesRevision(await db.transactions.get(expected.id), expected)) return false;
+    await db.transactions.delete(expected.id);
+    return true;
+  });
+}
+
 export function saveRevision(expected: Transaction, source: Transaction) {
   return db.transaction('rw', db.transactions, async () => {
     const current = await db.transactions.get(expected.id);
-    if (!current || source.id !== current.id || current.version !== expected.version ||
-        current.updatedAt !== expected.updatedAt || keys.some(k => current[k] !== expected[k])) return null;
+    if (!current || source.id !== current.id || !matchesRevision(current, expected)) return null;
 
     const { type, amount, currency, categoryId, subCategoryId, name, note, timestamp, paymentMethod, merchant, tags } = source;
     const next: Transaction = {

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CozyPocketDB, db } from '../db';
-import { saveRevision, changes, canRestore } from '../services/transactionRevision';
+import { saveRevision, deleteRevision, changes, canRestore } from '../services/transactionRevision';
 import { syncCreateItems } from '../services/cloudSyncService';
 
 const before = {
@@ -46,6 +46,7 @@ test.each([null, { version: 3 }, { updatedAt: 42 }, { merchant: 'changed' }, { a
       if (patch) await other.transactions.update(before.id, patch);
       else await other.transactions.delete(before.id);
       expect(await saveRevision(after, before)).toBeNull();
+      expect(await deleteRevision(after)).toBe(false);
       expect(await db.transactions.get(before.id)).toEqual(patch ? { ...after, ...patch } : undefined);
     } finally { other.close(); }
   });
@@ -74,4 +75,18 @@ test('full business values with no status or mirror noise', () => {
   expect(diff[1].after).toBe('USD 1.25');
   expect(diff[3].before).not.toBe(diff[3].after);
   expect(diff[4].after).toBe('a b');
+});
+
+test('delete accepts the current revision once and keeps history', async () => {
+  expect(await deleteRevision(after)).toBe(true);
+  expect(await deleteRevision(after)).toBe(false);
+  expect(await db.transactions.get(after.id)).toBeUndefined();
+  expect((await db.pullReports.get('report')).entries).toEqual([entry]);
+});
+
+test('same minute differences retain seconds in both directions', () => {
+  const a = { ...before, timestamp: 1735722001 };
+  const b = { ...before, timestamp: 1735722019 };
+  expect(changes(a, b)[0].before).toMatch(/:01$/);
+  expect(changes(b, a)[0].before).toMatch(/:19$/);
 });

@@ -1,4 +1,4 @@
-import { canRestore, changes } from '../services/transactionRevision';
+import { canRestore, changes, matchesRevision } from '../services/transactionRevision';
 import { confirmAction } from '../services/dialogService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
@@ -8,6 +8,7 @@ import TransactionItem from './TransactionItem';
 
 interface PullReportsPageProps {
   reports: PullReport[];
+  transactions: Transaction[];
   onEdit: (id: string) => Promise<void>;
   onRestore: (entry: PullReportEntry) => Promise<void>;
   onClose: () => void;
@@ -107,7 +108,7 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 };
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
-  reports, onEdit, onRestore,
+  reports, transactions, onEdit, onRestore,
   onClose,
   onDeleteReport,
   focusReportId,
@@ -156,6 +157,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     return selectedReport.entries.filter((entry) => entryMatchesCategory(entry, selectedCategory));
   }, [selectedCategory, selectedReport]);
 
+  const currentById = useMemo(() => new Map(transactions.map(tx => [tx.id, tx])), [transactions]);
   const restoring = React.useRef(false);
   const confirmRestore = async (entry: PullReportEntry) => {
     if (restoring.current || !canRestore(entry)) return;
@@ -165,7 +167,8 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
         .map(d => d.label + '：' + d.before + ' → ' + d.after);
       if (await confirmAction({
         title: '還原交易？',
-        text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n'),
+        preserveLineBreaks: true,
+        text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n\n'),
         confirmButtonText: '確認還原',
       })) await onRestore(entry);
     } finally {
@@ -362,13 +365,13 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                           <div className="px-4 pt-4">
                                             <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">Before</span>
                                           </div>
-                                          <TransactionItem transaction={before} showDateTime />
+                                          <TransactionItem transaction={before} dateTimeDisplayMode="report" />
                                         </div>
                                         <div>
                                           <div className="px-4 pt-4">
                                             <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">After</span>
                                           </div>
-                                          <TransactionItem transaction={after} showDateTime />
+                                          <TransactionItem transaction={after} dateTimeDisplayMode="report" />
                                         </div>
                                       </div>
                                     </div>
@@ -386,7 +389,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                     <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
                                       {metaSlot}
                                       {errorSlot}
-                                      <TransactionItem transaction={after} showDateTime />
+                                      <TransactionItem transaction={after} dateTimeDisplayMode="report" />
                                     </div>
                                   )}
 
@@ -394,7 +397,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                     <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
                                       {metaSlot}
                                       {errorSlot}
-                                      <TransactionItem transaction={before} showDateTime />
+                                      <TransactionItem transaction={before} dateTimeDisplayMode="report" />
                                     </div>
                                   )}
 
@@ -410,12 +413,16 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                   )}
                                   <div className="flex flex-wrap gap-2">
                                     {editButton(entry.transactionId)}
-                                    {canRestore(entry) && (
+                                    {canRestore(entry) && (matchesRevision(currentById.get(entry.transactionId), entry.after) ? (
                                       <button type="button" onClick={() => void confirmRestore(entry)}
                                         className="min-h-11 rounded-xl border border-amber-300/40 px-3 text-sm font-bold text-amber-200">
                                         還原交易
                                       </button>
-                                    )}
+                                    ) : (
+                                      <p className="self-center text-xs text-amber-200" role="status">
+                                        本機交易已變更或刪除，無法還原
+                                      </p>
+                                    ))}
                                   </div>
                                 </div>
                               );

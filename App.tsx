@@ -1,4 +1,4 @@
-import { saveRevision, canRestore } from './services/transactionRevision';
+import { saveRevision, canRestore, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -711,9 +711,14 @@ const App: React.FC = () => {
     if (canRestore(entry)) await commitRevision(entry.after, entry.before, true);
   };
 
-  const deleteTransaction = async (id: string) => {
+  const deleteTransaction = async (expected: Transaction) => {
+    const { id } = expected;
     try {
-      await db.transactions.delete(id);
+      if (!await deleteRevision(expected)) {
+        showToast('交易已變更或已刪除，請先檢查最新交易');
+        await refreshData();
+        return;
+      }
       setTransactions(prev => prev.filter(t => t.id !== id));
       clearEditingTransaction();
       showToast('已刪除紀錄');
@@ -739,8 +744,10 @@ const App: React.FC = () => {
       const failed = results.find((result) => result.id === id && result.status === 'error');
       if (failed) {
         setCapturedErrors(prev => [...prev, `Retry Sync Error [${id}]: ${failed.message || 'Retry sync failed'}`]);
-      } else {
+      } else if (results.some(result => result.id === id)) {
         showToast('重新上傳完成');
+      } else {
+        showToast('交易狀態已變更，未重新上傳');
       }
       await refreshData();
     } catch (err: any) {
@@ -994,6 +1001,7 @@ const App: React.FC = () => {
         <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
           <PullReportsPage
             reports={pullReports}
+            transactions={transactions}
             onEdit={editReportTransaction}
             onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
