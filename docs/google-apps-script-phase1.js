@@ -58,7 +58,7 @@ function doPost(e) {
         return json({ status: 'error', message: 'items is required and must be a non-empty array' });
       }
 
-      const results = processCreateItems(ss, items);
+      const results = withSheetLock(() => processCreateItems(ss, items));
       return json({ status: 'success', results: results });
     }
 
@@ -93,6 +93,17 @@ function parseRequestBody(e) {
   }
 
   return JSON.parse(raw);
+}
+
+// Acquire once per write request, before reading any year tab or version.
+function withSheetLock(task) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const result = task();
+    SpreadsheetApp.flush();
+    return result;
+  } finally { lock.releaseLock(); }
 }
 
 function processCreateItems(ss, items) {
@@ -203,12 +214,16 @@ function processCreateItems(ss, items) {
 
     if (!state.rowsToUpdate.length && !state.rowsToAppend.length) return;
     try {
-      // Publish new tabs and headers before crossing from SpreadsheetApp to Sheets v4.
-      SpreadsheetApp.flush();
       const data = state.rowsToUpdate.map(entry => rawRange(year, entry.row, [entry.values]));
       if (state.rowsToAppend.length) {
-        data.push(rawRange(year, state.sheet.getLastRow() + 1, state.rowsToAppend));
+        const firstRow = state.sheet.getLastRow() + 1;
+        const maxRows = state.sheet.getMaxRows();
+        const missing = firstRow + state.rowsToAppend.length - 1 - maxRows;
+        if (missing > 0) state.sheet.insertRowsAfter(maxRows, missing);
+        data.push(rawRange(year, firstRow, state.rowsToAppend));
       }
+      // Publish new tabs, headers and grid expansion before Sheets v4 writes.
+      SpreadsheetApp.flush();
       // setValues interprets leading "=" as a formula. RAW preserves JSON string/number types.
       Sheets.Spreadsheets.Values.batchUpdate({ valueInputOption: 'RAW', data: data }, ss.getId());
     } catch (err) {

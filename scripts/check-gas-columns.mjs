@@ -12,19 +12,37 @@ const parsed = value => {
   return value && Number.isFinite(Number(value)) ? Number(value) : value;
 };
 let flushed = false;
+let locked = false;
+let maxRows = 10;
+const expansions = [];
+const lock = {
+  waitLock(ms) {
+    assert.equal(ms, 10000);
+    if (locked) throw Error('lock timeout');
+    locked = true;
+    flushed = false;
+  },
+  releaseLock() {
+    assert.ok(locked);
+    locked = false;
+  },
+};
 const services = {
+  LockService: { getScriptLock: () => lock },
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'fixture' }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => JSON.parse(text) }) },
-  SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => { flushed = true; } },
+  SpreadsheetApp: { getActiveSpreadsheet: () => book, flush: () => { assert.ok(locked); flushed = true; } },
   Sheets: { Spreadsheets: { Values: { batchUpdate } } },
 };
 function batchUpdate(request, id) {
+  assert.ok(locked);
   assert.equal(id, 'offline');
   assert.equal(flushed, true);
   flushed = false;
   assert.equal(request.valueInputOption, 'RAW');
   for (const { range, values } of JSON.parse(JSON.stringify(request.data))) {
     const [, start, end] = /^'2024'!A(\d+):O(\d+)$/.exec(range);
+    assert.ok(Number(end) <= maxRows);
     assert.equal(values.length, Number(end) - Number(start) + 1);
     values.forEach((row, i) => {
       assert.equal(row.length, columns.length);
@@ -32,7 +50,7 @@ function batchUpdate(request, id) {
     });
   }
 }
-const gas = runInNewContext(source + '\n({ SHEET_HEADERS, loadRecordMap, processGetItems, processCreateItems, doPost })', services);
+const gas = runInNewContext(source + '\n({ SHEET_HEADERS, loadRecordMap, processGetItems, withSheetLock, processCreateItems, doPost })', services);
 
 // Keep the expected order independent of the implementation under test.
 const sample = {
@@ -45,9 +63,20 @@ const columns = Object.keys(sample);
 assert.deepEqual([...gas.SHEET_HEADERS], columns, 'Unexpected sheet layout');
 
 const rows = [columns];
+const write = items => gas.withSheetLock(() => gas.processCreateItems(book, items));
 const sheet = {
+  getMaxRows: () => maxRows,
+  insertRowsAfter(after, count) {
+    assert.ok(locked);
+    assert.equal(after, maxRows);
+    assert.ok(count > 0);
+    expansions.push(count);
+    maxRows += count;
+    flushed = false;
+  },
   getLastRow: () => rows.length,
   getRange(start, column, height, width) {
+    if (start === 1) assert.ok(locked, "header and index preparation require the lock");
     assert.equal(column, 1);
     assert.equal(width, columns.length);
     return {
@@ -69,7 +98,7 @@ assert.deepEqual(Object.keys(gas.loadRecordMap(sheet)), []);
 console.log('PASS header contract, missing sheet, header only');
 
 const second = { ...sample, id: 'synthetic-2', updatedAt: 1718452820000, version: 13 };
-const inserted = gas.processCreateItems(book, [sample, second]);
+const inserted = write([sample, second]);
 assert.equal(inserted.length, 2);
 assert.deepEqual(Array.from(inserted, result => result.id), [sample.id, second.id]);
 for (const result of inserted) {
@@ -101,7 +130,7 @@ const updated = {
 };
 const expectedRows = rows.map(row => [...row]);
 expectedRows[3] = Object.values(updated);
-const changes = gas.processCreateItems(book, [updated]);
+const changes = write([updated]);
 assert.equal(changes.length, 1);
 assert.equal(changes[0].id, second.id);
 assert.equal(changes[0].status, 'success');
@@ -111,7 +140,7 @@ console.log('PASS update only row 4 and read back all 15 columns');
 
 // An older version must lose even when its timestamp is newer.
 const stale = { ...second, updatedAt: updated.updatedAt + 1000 };
-const rejected = gas.processCreateItems(book, [stale]);
+const rejected = write([stale]);
 assert.equal(rejected.length, 1);
 assert.equal(rejected[0].id, second.id);
 assert.equal(rejected[0].status, 'error');
@@ -121,7 +150,7 @@ console.log('PASS stale version rejected without changing any row');
 
 for (const [delta, status] of [[0, 'skipped'], [-1, 'error'], [1, 'success']]) {
   const candidate = { ...updated, amount: 789, updatedAt: updated.updatedAt + delta };
-  const results = gas.processCreateItems(book, [candidate]);
+  const results = write([candidate]);
   assert.deepEqual(Array.from(results, r => [r.id, r.status]), [[updated.id, status]]);
   if (delta > 0) expectedRows[3] = Object.values(candidate);
   assert.deepEqual(rows, expectedRows);
@@ -163,15 +192,50 @@ assert.equal(create([padded])[0].id, '00009');
 assert.deepEqual(rows[4], Object.values(padded));
 assert.deepEqual(pull()[3], { ...padded, id: '00009' });
 assert.equal(create([{ ...sample, amount: 'invalid' }])[0].status, 'error');
+assert.deepEqual(expansions, []);
+maxRows = rows.length;
+const contender = { ...sample, id: 'concurrent' };
+const first = { ...sample, id: 'first' };
+const next = { ...changed, version: 9 };
+let blocked;
+services.Sheets.Spreadsheets.Values.batchUpdate = (request, id) => {
+  // Another request reaches doPost after A selected its append row, before A writes.
+  blocked = post({ action: 'create', items: [contender] });
+  assert.ok(locked);
+  batchUpdate(request, id);
+};
+assert.deepEqual(create([next, first, sample]).map(r => r.status), ['success', 'success', 'success']);
+assert.equal(blocked.status, 'error');
+assert.equal(blocked.message, 'lock timeout');
+assert.equal(locked, false);
+assert.deepEqual(expansions, [2]);
+assert.deepEqual(pull().slice(-2), [first, sample]);
+services.Sheets.Spreadsheets.Values.batchUpdate = batchUpdate;
+assert.equal(create([contender])[0].status, 'success');
+assert.deepEqual(pull().slice(-3), [first, sample, contender]);
+assert.deepEqual(expansions, [2, 1]);
+assert.throws(() => gas.withSheetLock(() => { throw Error('task failure'); }), /task failure/);
+assert.equal(locked, false);
+console.log('PASS concurrent create times out, retries safely and releases lock on error');
+
 const snapshot = structuredClone(rows);
+const fresh = { ...sample, id: 'fresh' };
+const expand = sheet.insertRowsAfter;
+sheet.insertRowsAfter = () => { throw Error('grid limit'); };
+assert.deepEqual(create([{ ...next, version: 10 }, fresh]).map(r => r.status), ['error', 'error']);
+assert.deepEqual(rows, snapshot);
+assert.equal(locked, false);
+sheet.insertRowsAfter = expand;
+console.log('PASS exact grid expansion and mixed batch failure at capacity');
 services.Sheets.Spreadsheets.Values.batchUpdate = () => { throw Error('offline write failure'); };
-const failure = create([{ ...changed, version: 9 }, sample, sample, formula]);
+const failure = create([{ ...next, version: 10 }, fresh, fresh, formula]);
 assert.deepEqual(failure.map(r => r.status), ['error', 'error', 'error', 'skipped']);
 assert.deepEqual(rows, snapshot);
 services.Sheets = undefined;
 assert.match(create([sample])[0].message, /Google Sheets API/);
 assert.deepEqual(rows, snapshot);
-assert.deepEqual(pull()[0], changed);
+assert.deepEqual(pull()[0], next);
+assert.equal(locked, false);
 console.log('PASS RAW failure and missing service fail closed, reads still work');
 
 // Move every field in a read-only fixture to expose any remaining positional reads.
