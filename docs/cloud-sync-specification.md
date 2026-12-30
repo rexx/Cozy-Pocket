@@ -72,6 +72,15 @@ this.version(1).stores({
   - `N: updatedAt`（最後更新時間，Epoch milliseconds）
   - `O: version`（整筆版本號）
 
+### 3.1 交易文字保真
+
+- A `id`、E `categoryId`、F `subCategoryId` 是識別字串，前導零有意義。A 儲存原文，既有查重、回應與拉取仍用去除外側空白的 ID，空白 ID 拒收。
+- B `type`、D `currency`、L `paymentMethod` 是類別或代碼。G `name`、H `merchant`、I `note`、M `tags` 是文字，即使內容像日期、數字、JSON 或公式也不解析。K `readableDateTime` 是顯示字串，未提供或為空時沿用 J 推算。
+- C `amount` 為數值，J `timestamp` 為 Epoch 秒，N `updatedAt` 為 Epoch 毫秒，O `version` 為比較版本的數值。這四欄以 JSON number 傳送，其餘 11 欄以 string 傳送，空白文字用空字串寫入。
+- 新增與更新按年使用 [Values.batchUpdate](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchUpdate) 的 [RAW](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption)。[Range.setValues](https://developers.google.com/apps-script/reference/spreadsheet/range#setvaluesvalues) 會解讀等號開頭的公式，設定數字格式只控制呈現。RAW 失敗會回報錯誤，不退回自動解析。既有已轉型資料無法由日期反推出原字串，需按原始憑據人工確認，本修正不掃描或重寫舊列。
+
+交易 `create` 在 `doPost` 僅呼叫一次 `withSheetLock`，最多等待 10 秒。逾時回傳頂層 error，未寫入，可重試。鎖涵蓋讀取、版本判斷、按需補列、flush 與 RAW 寫入。寫入失敗可能留下空列。所有 `recurringV1` 請求與交易 `create` 從入口各取得一次相同的 Script Lock，離開前執行 flush，失敗也釋放鎖。週期規則及處理紀錄整包以 `{` 開頭的 JSON 物件寫入 `_CozyRecurringV1!A1`，使用者文字只存在 JSON 字串內，不會單獨當成公式或日期解析。正式入帳的交易與一般交易共用 RAW 寫入。其他指令碼專案與人工編輯不受此鎖保護。
+
 ## 4. API 規格（Phase 1）
 
 ### 4.1 Endpoint
@@ -238,6 +247,7 @@ this.version(1).stores({
 - 行為：手動變更網址會清空 Token。正式版只在配對完整時執行 `syncPending`，缺少任一欄位則停用同步。儲存前會比對載入表單時的憑證及識別碼，若已過期須重新載入。
 - 手動儲存與備份還原若改變有效憑證，會在同一筆 Dexie 交易更新本機 `syncConfigGeneration` 並將 `syncing` 恢復為 `pending`。其他已完成的交易維持原狀。
 - 網路等待在交易外。年度合併、每批上傳結果（含回推、失敗）及同步報告寫入各自在讀寫交易中比對發送時的 URL、Token 與識別碼。過期時停止後續處理，不接受舊結果。切換前已完成的寫入不回滾。
+- 重複事件在等待 Web Lock 前記住同一組憑證與識別碼。每次 recurringV1 發送前、解析回應後及本機寫入交易內都重新比對。即使設定切換後又改回原值也須停止。已送出的交接可能已在伺服器生效，需以原設定重新同步核對，不可直接解除交接鎖。
 
 5. 插入範例資料後立即同步（Example Seed Sync）
 - 觸發：使用者插入範例交易後。
@@ -435,11 +445,31 @@ this.version(1).stores({
    - `Project Settings -> Script properties -> Add script property`
    - Key: `SYNC_TOKEN`
    - Value: 你的同步 token（需與前端設定一致）
-5. Deploy Web App：
+5. 在 Apps Script 的「服務」按「＋」，新增 Google Sheets API v4，識別碼維持 `Sheets`。預設 Cloud 專案會自動啟用 API，自訂標準專案還要在該專案啟用 Google Sheets API。依提示由執行者重新授權，若手動管理 OAuth scopes，需允許 `https://www.googleapis.com/auth/spreadsheets`，僅 currentonly 不足。見 [進階服務設定](https://developers.google.com/apps-script/guides/services/advanced)。既有 Web App 要在管理部署選擇新版本更新，沿用原網址與 token。
+6. 首次 Deploy Web App：
    - Execute as: `Me`
    - Who has access: `Anyone`
-6. `Deploy -> New deployment -> Web app`，完成後複製 Web App URL。
-7. 將部署網址填入前端 `apiUrl`，並在前端設定同一組 `token`。
+7. `Deploy -> New deployment -> Web app`，完成後複製 Web App URL。
+8. 將部署網址填入前端 `apiUrl`，並在前端設定同一組 `token`。
+
+### 9.1 獨立空白試算表驗收（無須公開部署）
+
+在獨立空白試算表綁定測試專案，使用測試用 Script Property 與上述服務設定。只在測試專案執行以下函式，勿連正式資料。可先在另一張空白分頁用 `setValues([['7-11', '=1+1']])` 觀察舊行為，日期解析因地區而異。
+
+```js
+function checkLiteralWrite() {
+  const token = PropertiesService.getScriptProperties().getProperty('SYNC_TOKEN');
+  const post = body => JSON.parse(doPost({postData: {contents: JSON.stringify({token, ...body})}}).getContent());
+  const item = {id: '00042', type: '支出', amount: 25, currency: 'TWD', categoryId: '001',
+    subCategoryId: '1e3', name: '=1+1', merchant: '7-11', note: "  中文\n  ", timestamp: 1718452800,
+    readableDateTime: '2024-06-15 12:00', paymentMethod: '10%', tags: "'001", updatedAt: 1718452800000, version: 1};
+  for (const entry of [item, {...item, version: 2, merchant: '=1+1', note: ''}, item]) {
+    console.log(post({action: 'create', items: [entry]}).results);
+  }
+}
+```
+
+確認依序新增、更新、拒絕舊版。另一次執行以 `getRange('A2:O2').getValues()` 檢查 2024 分頁只有一筆，文字逐字相同（含前導單引號），C/J/N/O 皆為 number，`getFormulas()` 全空。要核對初次寫入的 `7-11`，在第一次迴圈後設中斷點查看 H2。再以 `action: 'get', year: '2024'` 回讀核對第二版。
 
 ## 10. 驗收標準（MVP）
 1. 新增交易後，IndexedDB 內可看到該筆資料。

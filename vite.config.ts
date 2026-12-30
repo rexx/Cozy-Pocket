@@ -86,6 +86,8 @@ export default defineConfig({
   },
   base,
   build: {
+    minify: 'terser',
+    terserOptions: { maxWorkers: 2 },
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {

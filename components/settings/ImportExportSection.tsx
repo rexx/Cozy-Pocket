@@ -399,7 +399,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col space-y-4`}>
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Export Settings</p>
-            <p className="text-sm text-slate-300">把偏好設定匯出為 JSON，重裝 App 後可一次還原。</p>
+            <p className="text-sm text-slate-300">把偏好設定匯出為 JSON。規則與處理紀錄僅能還原為唯讀副本，不含執行權。</p>
           </div>
 
           <div className="space-y-2">
@@ -478,6 +478,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
             <SettingsFeedbackCard title="還原預覽" tone="warning">
               <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 <p>匯出時間：{formatBackupTimestamp(settingsPreview.exportedAt)}</p>
+                {settingsBackup?.recurring && <p>含重複事件，僅能在無規則裝置還原為唯讀。</p>}
                 <p>設定項目：{settingsPreview.settingKeys.length} 項</p>
                 <p>同步紀錄：{settingsPreview.pullReportCount} 筆</p>
                 <p className={settingsPreview.includesGeminiApiKey ? 'text-amber-200' : ''}>

@@ -59,7 +59,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         (text) => confirmAction({
           title: '重置本機資料？',
           isActive,
-          text,
+          text: text + ' 重複事件的本機規則、處理紀錄與執行權也會清除。請先完成換機交接。',
           confirmButtonText: '重置',
           cancelButtonText: '取消',
           tone: 'danger',

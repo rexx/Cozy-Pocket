@@ -276,3 +276,37 @@ test('startup repairs only preferences after endpoint ABA, then only the latest 
     .toMatchObject([{ version: 14, amount: 777 }]);
   expect(await db.transactions.get(pending.id)).toMatchObject({ version: 14, syncStatus: 'synced' });
 });
+
+test('recurring copy, generation and reports roll back together and never grant authority', async () => {
+  const { readBook } = await import('../services/recurringService');
+  const recurring = { zone:'UTC', revision:1, rules:[], receipts:{}, receiptCount:0, removed:[], proofs:{}, owner:'secret' };
+  const backup = { ...file(mock,'new'), recurring };
+  await expect(restoreSettingsBackup({...backup, pullReports:[broken]})).rejects.toThrow();
+  expect(await readBook()).toBeUndefined();
+  expect(await readCredentials()).toEqual({apiUrl:url,token:'old',generation:undefined});
+  await restoreSettingsBackup(backup);
+  expect(await readBook()).toMatchObject({owner:'',link:{reader:true}});
+  const exported = await buildSettingsBackup({});
+  expect(exported.recurring).not.toHaveProperty('owner');
+  expect(exported.settings.map(s=>s.key)).toEqual(['syncApiUrl']);
+  await expect(restoreSettingsBackup(backup)).rejects.toThrow(/已有規則/);
+});
+
+test.each(['queued','response'])('recurring rejects A-B-A while %s', async phase => {
+  const {syncRules} = await import('../services/recurringCloud');
+  const rotate = async () => {
+    await restoreSettingsBackup(file(mock,'new'));
+    await restoreSettingsBackup(file(url,'old'));
+  };
+  vi.stubGlobal('localStorage',{getItem:()=>null});
+  vi.stubGlobal('navigator',{onLine:true,locks:{request:async (_,task)=>{
+    if(phase==='queued') await rotate();
+    return task();
+  }}});
+  fetch.mockImplementation(async () => {
+    await rotate();
+    return {ok:true,json:async()=>({status:'success',protocol:1,book:null})};
+  });
+  await expect(syncRules()).rejects.toThrow(/同步設定已變更/);
+  expect(fetch).toHaveBeenCalledTimes(phase==='queued'?0:1);
+});
