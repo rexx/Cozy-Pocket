@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
-import type { TransactionSyncInfo } from './components/AddTransactionModal';
+import { useTransactionModal } from './useTransactionModal';
 import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import LazyPanel from './components/LazyPanel';
@@ -159,10 +159,11 @@ const App: React.FC = () => {
   const [pullReports, setPullReports] = useState<PullReport[]>([]);
   const [focusedPullReportId, setFocusedPullReportId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalInstanceKey, setModalInstanceKey] = useState(0);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [prefilledTransaction, setPrefilledTransaction] = useState<Omit<Transaction, 'id'> | null>(null);
+  const {
+    isModalOpen, modalInstanceKey, editingTransaction, prefilledTransaction,
+    closeTransactionModal, handleEditItem, handleDuplicateItem, openNewTransactionModal,
+    editingTransactionSyncInfo, clearEditingTransaction,
+  } = useTransactionModal(transactions);
   const [capturedErrors, setCapturedErrors] = useState<string[]>([]);
   const [defaultCurrency, setDefaultCurrency] = useState('TWD');
   const [paymentMethodDisplayMode, setPaymentMethodDisplayMode] = useState<PaymentMethodDisplayMode>('text');
@@ -185,7 +186,6 @@ const App: React.FC = () => {
   const [isManualSyncing, setIsManualSyncing] = useState(false);
   const activeSyncTaskRef = useRef(0);
   const syncHideTimerRef = useRef<number | null>(null);
-  const duplicateReopenTimerRef = useRef<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState<{ message: string; exiting: boolean } | null>(null);
@@ -519,9 +519,6 @@ const App: React.FC = () => {
       if (toastHideTimerRef.current !== null) {
         window.clearTimeout(toastHideTimerRef.current);
       }
-      if (duplicateReopenTimerRef.current !== null) {
-        window.clearTimeout(duplicateReopenTimerRef.current);
-      }
     };
   }, []);
 
@@ -679,7 +676,7 @@ const App: React.FC = () => {
       await db.transactions.put(merged);
       setTransactions(prev => prev.map(t => t.id === updatedTx.id ? merged : t));
       selectTransactionDate(merged);
-      setEditingTransaction(null);
+      clearEditingTransaction();
       showToast('已儲存修改');
 
       void (async () => {
@@ -704,7 +701,7 @@ const App: React.FC = () => {
     try {
       await db.transactions.delete(id);
       setTransactions(prev => prev.filter(t => t.id !== id));
-      setEditingTransaction(null);
+      clearEditingTransaction();
       showToast('已刪除紀錄');
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `Delete Error: ${err.message}`]);
@@ -737,12 +734,6 @@ const App: React.FC = () => {
       await refreshData();
     }
   }, [refreshData, runSyncWithProgress, showToast]);
-
-  const closeTransactionModal = useCallback(() => {
-    setIsModalOpen(false);
-    setEditingTransaction(null);
-    setPrefilledTransaction(null);
-  }, []);
 
   const previewTagReplacement = useCallback(async (oldTag: string, replacementTags: string[]) => {
     return reviewManagementChange(transactions, buildTagReplacementPreview(transactions, oldTag, replacementTags));
@@ -808,57 +799,6 @@ const App: React.FC = () => {
     }
   }, [refreshData, triggerPendingSync]);
 
-  const handleEditItem = (tx: Transaction) => {
-    if (duplicateReopenTimerRef.current !== null) {
-      window.clearTimeout(duplicateReopenTimerRef.current);
-      duplicateReopenTimerRef.current = null;
-    }
-    setPrefilledTransaction(null);
-    setEditingTransaction(tx);
-    setModalInstanceKey((prev) => prev + 1);
-    setIsModalOpen(true);
-  };
-
-  const handleDuplicateItem = useCallback((tx: Transaction) => {
-    const timestamp = toEpochSeconds(Date.now());
-    if (duplicateReopenTimerRef.current !== null) {
-      window.clearTimeout(duplicateReopenTimerRef.current);
-    }
-    setIsModalOpen(false);
-    setEditingTransaction(null);
-    setPrefilledTransaction(null);
-    duplicateReopenTimerRef.current = window.setTimeout(() => {
-      setPrefilledTransaction({
-        type: tx.type,
-        amount: tx.amount,
-        currency: tx.currency,
-        categoryId: tx.categoryId,
-        subCategoryId: tx.subCategoryId,
-        name: tx.name,
-        note: tx.note,
-        merchant: tx.merchant,
-        paymentMethod: tx.paymentMethod,
-        timestamp,
-        readableDateTime: formatReadableDateTime(timestamp),
-        tags: tx.tags
-      });
-      setModalInstanceKey((prev) => prev + 1);
-      setIsModalOpen(true);
-      duplicateReopenTimerRef.current = null;
-    }, 30);
-  }, []);
-
-  const openNewTransactionModal = useCallback(() => {
-    if (duplicateReopenTimerRef.current !== null) {
-      window.clearTimeout(duplicateReopenTimerRef.current);
-      duplicateReopenTimerRef.current = null;
-    }
-    setEditingTransaction(null);
-    setPrefilledTransaction(null);
-    setModalInstanceKey((prev) => prev + 1);
-    setIsModalOpen(true);
-  }, []);
-
   const openSearchPage = () => {
     // flushSync commits the view switch synchronously so SearchHeader mounts
     // before focus(), keeping the call inside the same user-gesture context.
@@ -878,27 +818,6 @@ const App: React.FC = () => {
   const formatStatAmount = (val: number, currency: string) => {
     return formatCurrencyAmount(val, currency, { withSpace: true });
   };
-
-  const editingTransactionSyncInfo = useMemo<TransactionSyncInfo | null>(() => {
-    if (!editingTransaction) return null;
-
-    const latestTransaction = transactions.find((tx) => tx.id === editingTransaction.id);
-    if (!latestTransaction) {
-      return {
-        id: editingTransaction.id,
-        syncStatus: editingTransaction.syncStatus,
-        lastSyncError: editingTransaction.lastSyncError,
-        exists: false,
-      };
-    }
-
-    return {
-      id: latestTransaction.id,
-      syncStatus: latestTransaction.syncStatus,
-      lastSyncError: latestTransaction.lastSyncError,
-      exists: true,
-    };
-  }, [editingTransaction, transactions]);
 
   useEffect(() => {
     const nextState: AppHistoryState = {
