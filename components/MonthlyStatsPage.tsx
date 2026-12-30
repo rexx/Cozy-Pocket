@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { addMonths, addYears, format, subMonths } from 'date-fns';
 import { ArrowDownUp, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, EyeOff, Filter, MoreHorizontal, Store, X } from 'lucide-react';
 import { CATEGORIES, formatCurrencyAmount } from '../constants';
-import { PaymentMethod, PaymentMethodDisplayMode, Transaction, TransactionType } from '../types';
+import { PaymentMethodDisplayMode, Transaction, TransactionType } from '../types';
 import {
   CategoryStatsItem,
   MerchantStatsItem,
@@ -123,7 +123,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [keepCombination, setKeepCombination] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | ''>('');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [excludeFutureTransactions, setExcludeFutureTransactions] = useState(true);
   const [sortMode, setSortMode] = useState<StatsSortMode>('latest');
@@ -213,10 +213,10 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   }, [keepCombination, periodTags]);
 
   const periodPaymentMethods = useMemo(() => {
-    const methodSet = new Set<PaymentMethod>();
+    const methodSet = new Set<string>();
     eligiblePeriodTransactions.forEach((tx) => {
-      if (tx.paymentMethod) {
-        methodSet.add(tx.paymentMethod as PaymentMethod);
+      if (tx.paymentMethod?.trim()) {
+        methodSet.add(tx.paymentMethod);
       }
     });
     return Array.from(methodSet);

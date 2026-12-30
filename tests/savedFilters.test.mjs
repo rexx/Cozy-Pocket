@@ -10,7 +10,7 @@ it('rejects whole malformed combinations from settings', () => {
   expect(parseFilters(null)).toEqual([]);
   for (const patch of [
     { tags: ['a', '#'] }, { tags: ['a', 'b c'] }, { tags: [null] },
-    { categories: [false] }, { payment: 'unknown' }, { name: {} }, { id: '' },
+    { categories: [false] }, { payment: 1 }, { payment: '   ' }, { payment: null }, { name: {} }, { id: '' },
     { tags: [], categories: [] }, { month: 1 },
   ]) {
     expect(parseFilters([{ ...row, ...patch }])).toEqual([]);
@@ -31,4 +31,13 @@ it('serializes concurrent settings changes and rolls back invalid writes', async
   await Promise.all([row, { ...row, id: 'second' }].map(item => updateFilters(items => [...items, item])));
   await expect(updateFilters(() => [row, row])).rejects.toThrow();
   expect((await db.settings.get('statsSavedFilters')).value.map(item => item.id)).toEqual(['first', 'second']);
+});
+
+it('persists an imported payment method and requires its exact value on reapplication', async () => {
+  const imported = { ...row, payment: '悠遊卡' };
+  await updateFilters(() => [imported]);
+  const restored = parseFilters((await db.settings.get('statsSavedFilters')).value);
+  expect(restored).toEqual([imported]);
+  expect(available(restored[0], row.tags, row.categories, ['悠遊卡'])).toBe(true);
+  expect(available(restored[0], row.tags, row.categories, ['悠遊卡 Plus', '現金'])).toBe(false);
 });

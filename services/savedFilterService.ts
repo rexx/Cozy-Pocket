@@ -1,12 +1,11 @@
 import { liveQuery } from 'dexie';
 import { db } from '../db';
-import type { PaymentMethod } from '../types';
 import { normalizeTag } from './tagService';
 
 export interface StatsFilter {
   tags: string[];
   categories: string[];
-  payment: PaymentMethod | '';
+  payment: string;
 }
 
 export interface SavedFilter extends StatsFilter {
@@ -15,12 +14,11 @@ export interface SavedFilter extends StatsFilter {
 }
 
 const key = 'statsSavedFilters';
-const payments: StatsFilter['payment'][] = ['', '現金', '信用卡', '電子支付', '轉帳'];
 
 export const hasConditions = (filter: StatsFilter) =>
   Boolean(filter.tags.length || filter.categories.length || filter.payment);
 
-export const available = (filter: StatsFilter, tags: string[], categories: string[], methods: PaymentMethod[]) =>
+export const available = (filter: StatsFilter, tags: string[], categories: string[], methods: string[]) =>
   filter.tags.every(tag => tags.includes(tag))
   && filter.categories.every(id => categories.includes(id))
   && (!filter.payment || methods.includes(filter.payment));
@@ -36,7 +34,8 @@ function valid(value: unknown): value is SavedFilter {
     && typeof row.id === 'string' && Boolean(row.id.trim())
     && typeof row.name === 'string' && Boolean(row.name.trim())
     && strings(row.tags) && row.tags.every(tag => tag && normalizeTag(tag) === tag && !/\s/.test(tag))
-    && strings(row.categories) && typeof row.payment === 'string' && payments.includes(row.payment)
+    && strings(row.categories) && typeof row.payment === 'string'
+    && (row.payment === '' || row.payment.trim().length > 0)
     && hasConditions({ tags: row.tags, categories: row.categories, payment: row.payment });
 }
 
