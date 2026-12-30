@@ -235,7 +235,9 @@ this.version(1).stores({
 
 4. 儲存同步設定後立即同步（Config Save Sync）
 - 觸發：使用者儲存 `syncApiUrl` 與 `syncToken` 後。
-- 行為：立即執行 `syncPending`，嘗試補送既有待同步資料。
+- 行為：手動變更網址會清空 Token。正式版只在配對完整時執行 `syncPending`，缺少任一欄位則停用同步。儲存前會比對載入表單時的憑證及識別碼，若已過期須重新載入。
+- 手動儲存與備份還原若改變有效憑證，會在同一筆 Dexie 交易更新本機 `syncConfigGeneration` 並將 `syncing` 恢復為 `pending`。其他已完成的交易維持原狀。
+- 網路等待在交易外。年度合併、每批上傳結果（含回推、失敗）及同步報告寫入各自在讀寫交易中比對發送時的 URL、Token 與識別碼。過期時停止後續處理，不接受舊結果。切換前已完成的寫入不回滾。
 
 5. 插入範例資料後立即同步（Example Seed Sync）
 - 觸發：使用者插入範例交易後。

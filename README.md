@@ -382,14 +382,16 @@ this.version(2).stores({
 
 *   交易與設定分成兩個檔案：交易走既有的 `cozy_pocket_backup_YYYYMMDD.csv`，設定走新的 `cozy_pocket_settings_YYYYMMDD.json`。
 *   JSON 結構為 `schemaVersion`（目前 1）、`exportedAt`（ISO 8601）、`dbVersion`（Dexie schema 版本）、`settings`（`{ key, value }` 陣列），另有選配的 `pullReports`。
-*   匯出時整張 `settings` 表 dump，不使用 key 白名單，日後新增的設定 key 會自動納入備份。
+*   匯出時讀取整張 `settings` 表，依排除清單過濾。`syncConfigGeneration` 僅供本機辨識同步設定變更，不匯出也不還原。
 *   `geminiApiKey`、`syncToken`、`pullReports` 為三個獨立勾選框，**預設皆不勾**。前兩者是明文金鑰，勾選任一項時面板會顯示明文金鑰警告；`pullReports` 是同步稽核歷史而非設定。
 
 **還原**
 
-*   選檔後先顯示預覽（匯出時間、設定項目數、同步紀錄筆數、是否含 Gemini key 與同步憑證），確認後才寫入。
-*   還原語意為 merge：`db.settings.bulkPut()` 只覆蓋檔案內有的 key，檔案沒帶的 key 保持現值，因此不含金鑰的備份不會清掉本機已設定的金鑰。
-*   檔案含同步憑證時，確認對話框會轉為 danger tone 並額外說明本機將改用備份中的雲端端點與 token。
+*   只接受最後一次選檔的預覽，確認期間鎖定選檔。預覽及確認會分別說明 URL、Token 是否包含與授權狀態，不顯示憑證值。
+*   還原在同一筆 Dexie 交易合併設定與有效同步紀錄。一般設定缺漏時保留本機值。異常同步紀錄略過並計數，既有異常紀錄只在檢視時隱藏，不會刪除。
+*   同步 URL 與 Token 去除前後空白。完整配對一起還原，僅有 Token 則略過。網址相同且省略 Token 才保留本機 Token。網址變更而缺少有效 Token、明示空白或非字串 Token、空白或非字串網址，均清除本機 Token 並停用同步。重複的同步欄位或無法解析的網址會拒絕還原。
+*   同步憑證立即生效。其他分頁若改變確認的授權結果，需重新選檔。過期的同步設定表單需重新載入。手動更換 URL 會清空表單的 Token，未重新填入就儲存會停用同步。
+*   每批送出前與每次套用回覆時核對憑證及本機識別碼，即使換站後又切回原站，舊回覆也不能覆寫交易、更新狀態或新增同步報告。換站或更換 Token 時，仍在傳送的交易回到待同步。已送出的請求無法撤回。
 *   `schemaVersion` 比目前支援版本新時直接擋下，不嘗試套用；JSON 解析失敗、缺少 `schemaVersion`、或內容沒有任何可還原項目時，各自給出可讀的錯誤訊息且不寫入資料。格式不符的個別項目會被丟棄並計入預覽的「略過無效項目」。
 *   偏好在開機時讀入 React state，因此還原成功後會詢問是否立即重新載入；選擇稍後則以頁內 status 卡片提示需重新載入才會套用。
 

@@ -117,6 +117,9 @@ const SyncSection: React.FC<SyncSectionProps> = ({
               className={sectionInputClassName}
             />
           </div>
+          {!staging && !syncToken.trim() && syncApiUrl.trim() && (
+            <p className="text-xs text-amber-200">更換網址會清除原 Token。請重新輸入 Token，否則儲存後將停用同步。</p>
+          )}
           </>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!preview && <button type="button" onClick={() => void handleSaveSyncConfig()} className={sectionCyanButtonClassName}>
