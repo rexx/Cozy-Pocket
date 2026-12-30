@@ -6,6 +6,7 @@
 
 ## 尚未實作／待規劃
 
+- 🟡 全 App 淺色模式（Light Mode）涵蓋正式版及其他環境的所有頁面、圖表、卡片與彈窗（modal）。初始主題要跟隨系統或採用固定預設值仍待決定。使用既有 IndexedDB 的 `settings` 儲存主題偏好，維持全域一致且清晰的色彩對比，並保留非正式環境的 Header 辨識標示。
 - 🟡 交易表單控制邏輯抽離：將新增、編輯、複製、取消等 modal orchestration 抽成 hook；已在 [transaction-modal-state](https://github.com/rexx/Cozy-Pocket/tree/transaction-modal-state) 整合 main（`0eb1014`），待開 PR 與驗收。不改變交易資料或使用者可見行為。（計劃：[app-tsx-decomposition.md](docs/todo-references/app-tsx-decomposition.md)）
 - 🟡 檢視真實資料分布下的 `TransactionItem` 版面（名稱、商家長度、Tag 數量、副標題密度）；待使用者提供適當的去識別資料或分布摘要，先不修改 UI。
 - 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
