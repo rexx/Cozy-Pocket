@@ -10,7 +10,7 @@
 
 - ✅ **Step 1（AGENTS.md 紅區清單）** — commit `ff57658`。
 - ✅ **Step 2（同步 payload 型別上鎖）** — commit `ff57658`。實作與原計劃唯一差異：`SyncPayloadItem` 用 `type` alias 而非 `interface`——interface 不能賦值給 `prepareMockPullFixture` 回傳的 `Record<string, unknown>`（TypeScript issue #15300），封閉物件型別的 `type` alias 則可，且明確回傳型別註記照樣對 `toPayloadItem` 物件字面量做 excess-property 檢查。已驗證：暫加 `syncStatus` 欄位時 tsc 報 `TS2353`。
-- ⬜ **Step 3** 待辦（GAS 欄位索引派生）。
+- 🟡 **Step 3** 已派生 GAS 讀取索引，待部署驗收。
 - 🟡 **Step 4** 開發工具重置警告待驗收。
 - 🟡 **Step 5** CSV 匯入防護待驗收。
 - 🟡 **Step 6** 已加入 Vitest 與 CI，待驗收。
@@ -25,7 +25,7 @@
 |---|---|---|
 | R1 | `services/cloudSyncService.ts` `compareLocalAndCloud`（954-968）+ pull merge 的 `db.transactions.put`（1245） | merge 判錯方向時本地未同步編輯被雲端整筆覆寫，無備份。967 行的 tie-break（version 與 updatedAt 皆同但內容不同時雲端無條件勝出）是刻意決策（commit `9a39ee3`） |
 | R2 | `services/cloudSyncService.ts` `toPayloadItem`（181-197） | GAS 以欄位名稱取值，欄位改名或漏傳不報錯、只讓雲端備份被寫入空值——靜默污染最後一道救援管道 |
-| R3 | `docs/google-apps-script-phase1.js`：`SHEET_HEADERS` 順序、`loadRecordMap`（266-267 的 `row[13]`/`row[14]`）、`resolveSyncDecision`（303-310） | 寫入端用欄位順序組 row array、讀取端用寫死 index，雙重維護無檢查；upsert 判斷改錯會讓雲端被舊資料覆寫。此腳本目前沒有任何 clear/deleteRow，這個不變量不可打破 |
+| R3 | `docs/google-apps-script-phase1.js`：`SHEET_HEADERS` 順序、`loadRecordMap`、`processGetItems`、`resolveSyncDecision` | 讀取索引由表頭常數派生，寫入順序仍須與表頭一致；upsert 判斷改錯會讓雲端被舊資料覆寫。此腳本目前沒有任何 clear/deleteRow，這個不變量不可打破 |
 | R4 | `db.ts` 既有 Dexie schema version | 改動已出貨的 version stores 會損毀使用者本地 DB；只允許新增 version + additive migration |
 | R5 | `components/SettingsPage.tsx` `commitImport` overwrite 模式（351 的 `db.transactions.clear()`）與 `resetLocalData`(358-361) 及其周邊確認流程 | 全 app 僅有的兩個全清操作；確認流程是唯一防線。重置連 sync 憑證一起清掉，未同步交易永久遺失 |
 | R6 | `App.tsx` 交易 id 生成（628-634）與編輯 handler 的 version/updatedAt 遞增 | id 是跨裝置與雲端的身分識別；生成或遞增改錯會在 merge 時造成無聲覆蓋 |
@@ -60,10 +60,9 @@
 - 純型別變更，不改 runtime 行為，payload 內容不變。
 
 ### Step 3 — 程式層：GAS 欄位索引派生化
-本輪僅做欄位對照預檢（`worktrees/gas-column-preflight`）。執行 `node scripts/check-gas-columns.mjs`，以記憶體模擬表檢查 15 欄的順序、寫入、回讀及版本索引。無 UI 變更，不呼叫 Google 服務。實際索引派生與部署仍待處理。
 
-- `docs/google-apps-script-phase1.js` 中 `loadRecordMap` / `processGetItems` 的 `row[13]`、`row[14]` 等寫死 index，改由 `SHEET_HEADERS.indexOf(...)` 派生的常數取得（例如 `const COL_UPDATED_AT = SHEET_HEADERS.indexOf('updatedAt')`），消除欄位順序的雙重維護。
-- 行為不變（index 值相同），但之後調整 `SHEET_HEADERS` 只需改一處。
+- `loadRecordMap` 與 `processGetItems` 使用從 `SHEET_HEADERS` 派生的 `SHEET_COLUMN`。15 欄順序與寫入格式維持不變。調整欄位時仍須同步檢查寫入順序與既有資料。
+- 執行 `node scripts/check-gas-columns.mjs`，以記憶體模擬表檢查欄位順序、寫入、回讀、版本衝突與索引派生。
 - 部署注意：此檔是 GAS 的 source of truth，改完需由使用者手動重新部署 GAS 並以真實 Sheets 驗證（與 `manual-cloud-pull.md` 的待部署項可合併一次部署）。
 
 ### Step 4 — 程式層：重置確認強化

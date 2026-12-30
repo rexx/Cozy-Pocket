@@ -31,6 +31,11 @@ const SHEET_HEADERS = [
   'version',
 ];
 
+const SHEET_COLUMN = SHEET_HEADERS.reduce((columns, name, index) => {
+  columns[name] = index;
+  return columns;
+}, {});
+
 function doPost(e) {
   try {
     if (!e || !e.postData || !e.postData.contents) {
@@ -258,13 +263,13 @@ function loadRecordMap(sheet) {
   const values = sheet.getRange(2, 1, lastRow - 1, SHEET_HEADERS.length).getValues();
   for (let i = 0; i < values.length; i++) {
     const row = values[i];
-    const id = String(row[0] || '').trim();
+    const id = String(row[SHEET_COLUMN.id] || '').trim();
     if (!id) continue;
     map[id] = {
       row: i + 2,
       appendIndex: -1,
-      updatedAt: toNumber(row[13], 0),
-      version: toNumber(row[14], 0),
+      updatedAt: toNumber(row[SHEET_COLUMN.updatedAt], 0),
+      version: toNumber(row[SHEET_COLUMN.version], 0),
     };
   }
   return map;
@@ -279,21 +284,21 @@ function processGetItems(ss, year) {
   const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, SHEET_HEADERS.length).getValues();
   return values.map(function (row) {
     return {
-      id: String(row[0] || '').trim(),
-      type: String(row[1] || ''),
-      amount: Number(row[2] || 0),
-      currency: String(row[3] || ''),
-      categoryId: String(row[4] || ''),
-      subCategoryId: String(row[5] || ''),
-      name: String(row[6] || ''),
-      merchant: String(row[7] || ''),
-      note: String(row[8] || ''),
-      timestamp: toNumber(row[9], 0),
-      readableDateTime: String(row[10] || ''),
-      paymentMethod: String(row[11] || ''),
-      tags: String(row[12] || ''),
-      updatedAt: toNumber(row[13], 0),
-      version: toNumber(row[14], 1),
+      id: String(row[SHEET_COLUMN.id] || '').trim(),
+      type: String(row[SHEET_COLUMN.type] || ''),
+      amount: Number(row[SHEET_COLUMN.amount] || 0),
+      currency: String(row[SHEET_COLUMN.currency] || ''),
+      categoryId: String(row[SHEET_COLUMN.categoryId] || ''),
+      subCategoryId: String(row[SHEET_COLUMN.subCategoryId] || ''),
+      name: String(row[SHEET_COLUMN.name] || ''),
+      merchant: String(row[SHEET_COLUMN.merchant] || ''),
+      note: String(row[SHEET_COLUMN.note] || ''),
+      timestamp: toNumber(row[SHEET_COLUMN.timestamp], 0),
+      readableDateTime: String(row[SHEET_COLUMN.readableDateTime] || ''),
+      paymentMethod: String(row[SHEET_COLUMN.paymentMethod] || ''),
+      tags: String(row[SHEET_COLUMN.tags] || ''),
+      updatedAt: toNumber(row[SHEET_COLUMN.updatedAt], 0),
+      version: toNumber(row[SHEET_COLUMN.version], 1),
     };
   }).filter(function (item) {
     return item.id;
