@@ -1,3 +1,5 @@
+import { snapshot, type Snapshot } from './recurringSnapshot';
+import { BOOK, bookKey, books, readBook, type Book } from './recurringService';
 import { channel } from '../channel';
 import { format } from 'date-fns';
 import { db, type AppSetting } from '../db';
@@ -16,6 +18,7 @@ export interface SettingsBackupOptions {
 }
 
 export interface SettingsBackupFile {
+  recurring?: Snapshot;
   schemaVersion: number;
   exportedAt: string;
   dbVersion: number;
@@ -56,7 +59,7 @@ export const buildSettingsBackup = async (
 ): Promise<SettingsBackupFile> => {
   if (channel) throw new Error('測試版不支援設定備份');
   const storedSettings = await db.settings.toArray();
-  const excludedKeys = new Set<string>();
+  const excludedKeys = new Set<string>([BOOK]);
   if (!options.includeGeminiApiKey) excludedKeys.add(GEMINI_API_KEY_SETTING_KEY);
   if (!options.includeSyncToken) excludedKeys.add(SYNC_TOKEN_SETTING_KEY);
 
@@ -67,9 +70,11 @@ export const buildSettingsBackup = async (
     schemaVersion: SETTINGS_BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     dbVersion: db.verno,
-    settings: storedSettings.filter((setting) => !excludedKeys.has(setting.key)),
+    settings: storedSettings.filter((setting) => typeof setting.key === 'string' && !excludedKeys.has(setting.key)),
   };
 
+  const book = await readBook();
+  if (book) backup.recurring = snapshot(book);
   if (options.includePullReports) {
     backup.pullReports = await db.pullReports.toArray();
   }
@@ -92,7 +97,7 @@ const sanitizeSettings = (raw: unknown): { settings: AppSetting[]; skipped: numb
   const settings: AppSetting[] = [];
   let skipped = 0;
   for (const entry of raw) {
-    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || !('value' in entry)) {
+    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || entry.key === BOOK || !('value' in entry)) {
       skipped++;
       continue;
     }
@@ -129,7 +134,8 @@ export const parseSettingsBackup = (
   const { settings, skipped: skippedSettings } = sanitizeSettings(raw.settings);
   const { reports, skipped: skippedReports } = sanitizePullReports(raw.pullReports);
 
-  if (settings.length === 0 && reports.length === 0) {
+  const recurring = raw.recurring ? snapshot(raw.recurring as Snapshot) : undefined;
+  if (!recurring && settings.length === 0 && reports.length === 0) {
     throw new Error('備份檔內沒有可還原的設定');
   }
 
@@ -138,7 +144,7 @@ export const parseSettingsBackup = (
     schemaVersion: raw.schemaVersion,
     exportedAt: typeof raw.exportedAt === 'string' ? raw.exportedAt : '',
     dbVersion: typeof raw.dbVersion === 'number' ? raw.dbVersion : 0,
-    settings,
+    settings, recurring,
     ...(reports.length > 0 ? { pullReports: reports } : {}),
   };
 
@@ -176,9 +182,17 @@ export const restoreSettingsBackup = async (
   backup: SettingsBackupFile
 ): Promise<SettingsBackupRestoreResult> => {
   if (channel) throw new Error('測試版不支援還原設定');
-  if (backup.settings.length > 0) {
-    await db.settings.bulkPut(backup.settings);
-  }
+  if (backup.settings.some(entry => typeof entry.key !== 'string' || entry.key === BOOK)) throw new Error('無法還原裝置專用紀錄');
+  await db.transaction('rw', db.settings, async () => {
+    if (backup.recurring) {
+      if (await readBook()) throw new Error('已有規則紀錄，為避免覆蓋請在空白裝置還原');
+      const data = snapshot(backup.recurring);
+      const value: Book = { ...data, owner: '', retired: false,
+        link: { reader: true, id: '', epoch: 0, endpoint: '', revision: 0, released: false } };
+      await books().add({ key: bookKey(), value });
+    }
+    if (backup.settings.length) await db.settings.bulkPut(backup.settings);
+  });
 
   const pullReports = backup.pullReports ?? [];
   if (pullReports.length > 0) {

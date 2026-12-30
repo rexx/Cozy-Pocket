@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { getSettingsSection, getSettingsView } from '../settingsRoutes';
 
-it.each(['preferences', 'ai', 'sync', 'tags', 'merchant', 'import-export', 'danger'])(
+it.each(['preferences', 'recurring', 'ai', 'sync', 'tags', 'merchant', 'import-export', 'danger'])(
   'preserves the history key for %s',
   (section) => {
     const view = `settings-${section}`;

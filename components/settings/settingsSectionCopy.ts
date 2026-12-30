@@ -3,6 +3,10 @@ export const SETTINGS_SECTION_COPY = {
     title: '偏好設定',
     description: '調整預設幣別、可用幣別與交易列表支付方式顯示。',
   },
+  recurring: {
+    title: '重複事件',
+    description: '管理每週與每月的交易提醒，逐期確認入帳。',
+  },
   ai: {
     title: 'AI 設定',
     description: '設定 Gemini API key，讓新增交易可使用 AI 快速填寫。',

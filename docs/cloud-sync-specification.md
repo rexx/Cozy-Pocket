@@ -79,7 +79,7 @@ this.version(1).stores({
 - C `amount` 為數值，J `timestamp` 為 Epoch 秒，N `updatedAt` 為 Epoch 毫秒，O `version` 為比較版本的數值。這四欄以 JSON number 傳送，其餘 11 欄以 string 傳送，空白文字用空字串寫入。
 - 新增與更新按年使用 [Values.batchUpdate](https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets.values/batchUpdate) 的 [RAW](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption)。[Range.setValues](https://developers.google.com/apps-script/reference/spreadsheet/range#setvaluesvalues) 會解讀等號開頭的公式，設定數字格式只控制呈現。RAW 失敗會回報錯誤，不退回自動解析。既有已轉型資料無法由日期反推出原字串，需按原始憑據人工確認，本修正不掃描或重寫舊列。
 
-交易 `create` 在 `doPost` 僅呼叫一次 `withSheetLock`，最多等待 10 秒。逾時回傳頂層 error，未寫入，可重試。鎖涵蓋讀取、版本判斷、按需補列、flush 與 RAW 寫入。寫入失敗可能留下空列。整合 #24 時保留單一同名 helper，讓週期交易與一般交易各自從入口取得同一把 Script Lock，勿在內層再次取鎖。其他指令碼專案與人工編輯不受此鎖保護。
+交易 `create` 在 `doPost` 僅呼叫一次 `withSheetLock`，最多等待 10 秒。逾時回傳頂層 error，未寫入，可重試。鎖涵蓋讀取、版本判斷、按需補列、flush 與 RAW 寫入。寫入失敗可能留下空列。所有 `recurringV1` 請求與交易 `create` 從入口各取得一次相同的 Script Lock，離開前執行 flush，失敗也釋放鎖。週期規則及處理紀錄整包以 `{` 開頭的 JSON 物件寫入 `_CozyRecurringV1!A1`，使用者文字只存在 JSON 字串內，不會單獨當成公式或日期解析。正式入帳的交易與一般交易共用 RAW 寫入。其他指令碼專案與人工編輯不受此鎖保護。
 
 ## 4. API 規格（Phase 1）
 

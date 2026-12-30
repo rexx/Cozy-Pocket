@@ -9,6 +9,7 @@ import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
+import { useRecurringBook } from './components/useRecurringBook';
 import HomePage from './components/HomePage';
 import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
@@ -152,6 +153,7 @@ const App: React.FC = () => {
   const [initialHistory] = useState(() => readAppHistory(window.history.state));
   const [activeView, setActiveView] = useState<AppView>(initialHistory.view);
   const [syncReturnView, setSyncReturnView] = useState(initialHistory.syncReturnView);
+  const recurring = useRecurringBook();
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
@@ -569,8 +571,17 @@ const App: React.FC = () => {
       years.add(String(new Date(toEpochMillis(tx.timestamp)).getFullYear()));
     }
 
+    // A receiving device may have only receipts for historical years.
+    for (const [key, id] of Object.entries(recurring?.book?.receipts ?? {})) {
+      if (id === 'skip') continue;
+      const year = Number(key.split('/')[1]?.slice(0, 4));
+      if (Number.isInteger(year) && year >= 1970) {
+        years.add(String(year));
+        if (key.endsWith('-01-01')) years.add(String(year - 1));
+      }
+    }
     return Array.from(years).sort((a, b) => Number(b) - Number(a));
-  }, [transactions]);
+  }, [transactions, recurring?.book]);
 
   const openSyncStatusFrom = useCallback((origin: 'home' | 'settings') => {
     setSyncReturnView(origin);
@@ -1041,6 +1052,12 @@ const App: React.FC = () => {
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
       {toast && <Toast {...toast} />}
       <HomePage
+        reminder={recurring && (recurring.count > 0 || (recurring.error && !recurring.book?.retired)) ? (
+          <button className="w-full bg-cyan-500/10 py-3 text-sm font-bold text-cyan-200"
+            onClick={() => setActiveView('settings-recurring')}>
+            {recurring.error ? '重複事件需要檢查' : '重複事件 · ' + recurring.count + ' 期待確認'}
+          </button>
+        ) : null}
         selectedDate={selectedDate}
         calendarViewMode={calendarViewMode}
         transactions={transactions}

@@ -3,6 +3,7 @@ import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet,
 
 import React, { useState, useEffect } from 'react';
 import {
+  Repeat,
   Wrench,
   ArrowLeft,
   ArrowUpDown,
@@ -74,9 +75,12 @@ interface SettingsPageProps {
   onMerchantTransactionClick: (transaction: Transaction) => void;
 }
 
+const RecurringSection = React.lazy(() => import('./settings/RecurringSection'));
+
 const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
   overview: 'rgba(34,211,238,0.1)',
   preferences: 'rgba(34,211,238,0.1)',
+  recurring: 'rgba(34,211,238,0.1)',
   ai: 'rgba(34,211,238,0.1)',
   sync: 'rgba(99,102,241,0.12)',
   tags: 'rgba(34,211,238,0.1)',
@@ -310,6 +314,13 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-cyan-200',
     },
     {
+      section: 'recurring',
+      ...SETTINGS_SECTION_COPY.recurring,
+      meta: '單一執行裝置',
+      icon: Repeat,
+      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-cyan-200',
+    },
+    {
       section: 'ai',
       title: SETTINGS_SECTION_COPY.ai.title,
       description: SETTINGS_SECTION_COPY.ai.description,
@@ -397,6 +408,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const renderSection = () => {
     switch (section) {
+      case 'recurring':
+        if (preview) return <p>預覽版只支援模擬交易，無法指定重複事件執行裝置。</p>;
+        return <React.Suspense fallback={<p>讀取中…</p>}><RecurringSection currency={defaultCurrency} onDataChange={onDataChange}
+          offline={isOffline} onSync={() => onTriggerSync('重複事件入帳後同步')} /></React.Suspense>;
       case 'preferences':
         return (
           <PreferencesSection
