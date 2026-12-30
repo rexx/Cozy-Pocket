@@ -40,6 +40,7 @@ beforeEach(async () => {
   history.replaceState({ view: 'settings-import-export' }, '');
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root.render(<App />));
+  await act(async () => vi.dynamicImportSettled()); // Wait for the lazy settings page before using its controls.
   act(() => { vi.runOnlyPendingTimers(); }); // Let the empty startup sync finish its own hide timer.
 });
 

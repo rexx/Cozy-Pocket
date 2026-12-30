@@ -90,3 +90,26 @@ assert.equal(rejected[0].status, 'error');
 assert.equal(rejected[0].message, 'Conflict: stale version');
 assert.deepEqual(rows, expectedRows);
 console.log('PASS stale version rejected without changing any row');
+
+for (const [delta, status] of [[0, 'skipped'], [-1, 'error'], [1, 'success']]) {
+  const candidate = { ...updated, amount: 789, updatedAt: updated.updatedAt + delta };
+  const results = gas.processCreateItems(book, [candidate]);
+  assert.deepEqual(Array.from(results, r => [r.id, r.status]), [[updated.id, status]]);
+  if (delta > 0) expectedRows[3] = Object.values(candidate);
+  assert.deepEqual(rows, expectedRows);
+  const current = delta > 0 ? candidate : updated;
+  assert.equal(gas.loadRecordMap(sheet)[updated.id].updatedAt, current.updatedAt);
+  assert.deepEqual({ ...gas.processGetItems(book, '2024')[1] }, current);
+}
+console.log('PASS equal versions with tied, older and newer timestamps');
+
+// Move every field in a read-only fixture to expose any remaining positional reads.
+const rotated = [...columns.slice(1), columns[0]];
+const alternate = source.replace(/const SHEET_HEADERS = \[[^\]]*\];/,
+  'const SHEET_HEADERS = ' + JSON.stringify(rotated) + ';');
+const reader = runInNewContext(alternate + '\n({ SHEET_HEADERS, loadRecordMap, processGetItems })');
+assert.deepEqual([...reader.SHEET_HEADERS], rotated);
+rows.splice(0, rows.length, rotated, rotated.map(key => sample[key]));
+assert.deepEqual({ ...reader.loadRecordMap(sheet)[sample.id] }, { ...records[sample.id] });
+assert.deepEqual(Array.from(reader.processGetItems(book, '2024'), item => ({ ...item })), [sample]);
+console.log('PASS record map and pull after rotating all 15 read positions');
