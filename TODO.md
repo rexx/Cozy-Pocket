@@ -37,7 +37,7 @@
 ### 資料安全與 Guardrail
 
 - 🟡 #9 已修復延遲上傳回覆誤標後續編輯為已同步；保留實機／真實同步驗收。（計劃：[sync-upload-ack.md](docs/todo-references/sync-upload-ack.md)）
-- 🟡 資料風險分區 guardrail：Step 1–2 紅區清單與 payload 型別已完成；#3 Step 3 離線欄位預檢已完成（正式索引派生另列）；#12 Step 4 重置未同步筆數提示已完成；#13 Step 5 CSV 拒收預覽、覆寫保護與交易回滾已完成；#6 Step 6 Vitest 與 CI 已加入，保留各項未覆蓋的實機驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
+- 🟡 資料風險分區 guardrail：Step 1–2 紅區清單與 payload 型別已完成；Step 3 離線預檢與 GAS 讀取索引派生已完成，待部署驗收；#12 Step 4 重置未同步筆數提示已完成；#13 Step 5 CSV 拒收預覽、覆寫保護與交易回滾已完成；#6 Step 6 Vitest 與 CI 已加入，保留各項未覆蓋的實機驗收。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 
 ### Bundle / Chunk 優化
 
