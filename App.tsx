@@ -1,3 +1,4 @@
+import { readCredentials } from './services/syncCredentialsService';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
@@ -237,23 +238,21 @@ const App: React.FC = () => {
         paymentMethodDisplayModeSetting,
         homeNavArrowsVisibleSetting,
         errorBannerVisibleSetting,
-        syncApiUrlSetting,
-        syncTokenSetting,
+        credentials,
       ] = await Promise.all([
         db.settings.get('defaultCurrency'),
         db.settings.get('enabledCurrencies'),
         db.settings.get(PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY),
         db.settings.get(HOME_NAV_ARROWS_VISIBLE_SETTING_KEY),
         db.settings.get(ERROR_BANNER_VISIBLE_SETTING_KEY),
-        db.settings.get('syncApiUrl'),
-        db.settings.get('syncToken'),
+        readCredentials(),
       ]);
       const enabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
       setDefaultCurrency(getPreferredCurrency(defaultCurrencySetting?.value, enabledCurrencies));
       setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
       setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
       setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
-      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
+      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean(credentials.apiUrl && credentials.token));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
     }

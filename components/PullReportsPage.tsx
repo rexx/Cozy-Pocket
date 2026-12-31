@@ -1,3 +1,4 @@
+import { isPullReport } from '../services/pullReportValidationService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
 import { PullReport, PullReportEntry, Transaction } from '../types';
@@ -103,11 +104,13 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 };
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
-  reports,
+  reports: storedReports,
   onClose,
   onDeleteReport,
   focusReportId,
 }) => {
+  const reports = useMemo(() => storedReports.filter(isPullReport), [storedReports]);
+  const skipped = storedReports.length - reports.length;
   const [selectedReportId, setSelectedReportId] = useState<string>(reports[0]?.id || '');
   const [reportIdPendingDelete, setReportIdPendingDelete] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | null>(null);
@@ -179,6 +182,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
 
       <div className="flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.1),_transparent_28%),linear-gradient(180deg,_#1f2235_0%,_#171a29_48%,_#121520_100%)] px-4 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
+          {skipped > 0 && <p className="text-amber-200">略過 {skipped} 筆格式異常的同步紀錄，原始資料仍在本機。</p>}
           {reports.length === 0 ? (
             <div className="rounded-[28px] border border-dashed border-white/10 bg-white/[0.035] px-6 py-10 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/15 bg-cyan-500/10 text-cyan-200">
