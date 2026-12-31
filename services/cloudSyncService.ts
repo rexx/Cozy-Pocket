@@ -1169,6 +1169,8 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
     };
   }
 
+  // Request-local only. A missing ID at apply time may be a concurrent delete.
+  const initialIds = new Set(await db.transactions.toCollection().primaryKeys());
   const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear);
   if (pullResponse.error) {
     return {
@@ -1179,7 +1181,7 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
   }
 
   const pushBackItems = await withCurrentConfig(config, () =>
-    mergePullItems(config, normalizedYear, pullResponse.items ?? [], summary, entries)
+    mergePullItems(config, normalizedYear, initialIds, pullResponse.items ?? [], summary, entries)
   );
 
   if (pushBackItems.length > 0) {
@@ -1220,15 +1222,16 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
 const mergePullItems = async (
   config: SyncConfig,
   normalizedYear: string,
+  initialIds: ReadonlySet<string>,
   items: PullApiItem[],
   summary: PullReportSummary,
   entries: PullReportEntry[]
 ): Promise<Transaction[]> => {
-  const allLocalTransactions = (await db.transactions.toArray()).filter((tx) => getTransactionYear(tx) === normalizedYear);
-  const localTransactions = isMockSyncConfig(config)
-    ? allLocalTransactions.filter((tx) => isMockDemoTransactionId(tx.id, normalizedYear))
-    : allLocalTransactions;
-  const localById = new Map(localTransactions.map((tx) => [tx.id, tx]));
+  // IDs are global. Only the push-back candidates are scoped to this year.
+  const all = await db.transactions.toArray();
+  const localById = new Map(all.map(tx => [tx.id, tx]));
+  const localTransactions = all.filter(tx => getTransactionYear(tx) === normalizedYear &&
+    (!isMockSyncConfig(config) || isMockDemoTransactionId(tx.id, normalizedYear)));
   const cloudById = new Map<string, Transaction>();
   const pushBackItems: Transaction[] = [];
 
@@ -1253,6 +1256,11 @@ const mergePullItems = async (
   for (const [transactionId, cloudTx] of cloudById.entries()) {
     const localTx = localById.get(transactionId);
 
+    if (!localTx && initialIds.has(transactionId)) {
+      markFailedEntry(entries, summary, transactionId, 'deleted_during_pull',
+        '拉取期間本機已刪除，本次未重新匯入。', undefined, cloudTx);
+      continue;
+    }
     if (!localTx) {
       const nextTx: Transaction = {
         ...cloudTx,
@@ -1334,6 +1342,11 @@ const mergePullItems = async (
       continue;
     }
 
+    if (getTransactionYear(localTx) !== normalizedYear) {
+      markFailedEntry(entries, summary, transactionId, 'year_conflict',
+        '本機較新且已跨年度，保留本機資料，未向原年度回推。', localTx, cloudTx);
+      continue;
+    }
     const reason = Number(localTx.version || 0) !== Number(cloudTx.version || 0)
       ? 'local_newer_version'
       : 'local_newer_updatedAt';

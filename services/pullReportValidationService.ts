@@ -10,7 +10,7 @@ const actions = ['insertedFromCloud', 'updatedFromCloud', 'pushedLocalUpdateToCl
   'insertedLocalOnlyToCloud', 'pushedBackToCloud', 'unchanged', 'failed'];
 const reasons = ['cloud_only', 'cloud_newer_version', 'cloud_newer_updatedAt', 'local_only',
   'local_newer_version', 'local_newer_updatedAt', 'identical', 'content_mismatch',
-  'invalid_cloud_item', 'local_write_failed', 'push_back_failed'];
+  'deleted_during_pull', 'year_conflict', 'invalid_cloud_item', 'local_write_failed', 'push_back_failed'];
 
 const validSnapshot = (v: unknown) => v === undefined || (record(v) &&
   text(v.id) && (v.type === '收入' || v.type === '支出') &&

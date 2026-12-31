@@ -310,3 +310,41 @@ test.each(['queued','response'])('recurring rejects A-B-A while %s', async phase
   await expect(syncRules()).rejects.toThrow(/同步設定已變更/);
   expect(fetch).toHaveBeenCalledTimes(phase==='queued'?0:1);
 });
+
+test.each(['delete', 'move', 'same-year', 'delete-ABA'])('in-flight yearly pull respects %s', async change => {
+  const old = { ...pending, amount: 10, version: 12, syncStatus: 'synced' };
+  await db.transactions.put(old);
+  const sent = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  fetch.mockImplementationOnce(() => {
+    sent.resolve();
+    return reply.promise;
+  }).mockResolvedValueOnce(ack([old]));
+  const run = pullTransactionsFromCloud('2023');
+  await sent.promise;
+  if (change.startsWith('delete')) expect(await deleteRevision(old)).toBe(true);
+  else await saveRevision(old, { ...old, amount: 999, timestamp: change === 'move' ? 1720000020 : old.timestamp });
+  if (change === 'delete-ABA') {
+    await restoreSettingsBackup(file(nextUrl));
+    await restoreSettingsBackup(file(url, 'old'));
+  }
+  reply.resolve(Response.json({status:'success', items:[old]}));
+  if (change === 'delete-ABA') {
+    await expect(run).rejects.toThrow(/同步設定已變更/);
+    expect(await db.pullReports.count()).toBe(0);
+    expect(await db.transactions.get(old.id)).toBeUndefined();
+    return;
+  }
+  const { report } = await run;
+  const current = await db.transactions.get(old.id);
+  if (change === 'same-year') {
+    expect(current).toMatchObject({amount:999, version:13, syncStatus:'synced'});
+    expect(fetch).toHaveBeenCalledTimes(2);
+    return;
+  }
+  if (change === 'delete') expect(current).toBeUndefined();
+  else expect(current).toMatchObject({amount:999, version:13, timestamp:1720000020, syncStatus:'pending'});
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(report.entries).toMatchObject([{transactionId:old.id, action:'failed',
+    reason: change === 'delete' ? 'deleted_during_pull' : 'year_conflict'}]);
+});

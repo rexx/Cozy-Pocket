@@ -380,7 +380,9 @@ this.version(1).stores({
 - 設計說明：
   - 本機資料只視為 cache；雲端資料是 source of truth。當 revision metadata 無法判斷勝出端時，不應讓本機 cache 覆蓋雲端。
   - 使用者在 App 本地端調整資料時，`version` 必須 +1，`updatedAt` 必須更新為最新時間。
-  - 若年度雲端同步判定為本地較新，前端會把該筆列入本次回推清單，使用既有 `create` upsert 讓雲端收斂。
+  - 若年度雲端同步判定為本地較新且仍屬指定年度，前端會把該筆列入本次回推清單，使用既有 `create` upsert 讓雲端收斂。
+  - 同一 ID 跨年度仍按版本比較。若本地較新但已移往其他年度，保留原同步狀態並報告 `year_conflict`，本輪不回推。跨年度雲端列的搬移與去重須另行設計。
+  - 發送前記住本機所有 ID。套用時若原有 ID 已刪除，報告 `deleted_during_pull` 並跳過該筆。此保護只限當次請求，跨輪次刪除標記政策待議。
   - 若年度雲端同步判定為雲端較新，前端會直接覆蓋本地。
   - 若指定年份中只有本地有資料、雲端沒有，該筆也會列入回推清單。
   - `readableDateTime` 是從 `timestamp` 衍生、且時區相依的顯示欄位，Google Sheets 會在 round-trip 時將其 coerce 成 Date 字串，因此**不納入**上述「持久化 payload」比對（比對仍由 `timestamp` 涵蓋日期時間）。年度雲端同步讀回雲端資料時，一律以 `formatReadableDateTime(timestamp)` 重算本地 `readableDateTime`，不採用雲端回傳值。
