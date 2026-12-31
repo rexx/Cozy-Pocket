@@ -10,14 +10,18 @@ const fields = {
 };
 const keys = Object.keys(fields) as (keyof typeof fields)[];
 
+export function changedFields(before: Transaction, after: Transaction) {
+  return keys.filter(k => (before[k] ?? '') !== (after[k] ?? '')).map(key => ({ key, label: fields[key] }));
+}
+
 export function changes(before: Transaction, after: Transaction) {
   const display = (tx: Transaction, key: keyof typeof fields) => {
     if (key === 'timestamp') return formatReadableDateTime(tx.timestamp) + ':' + String(toEpochSeconds(tx.timestamp) % 60).padStart(2, '0');
     if (key === 'amount') return tx.currency + ' ' + tx.amount;
     return String(tx[key] || '（空白）');
   };
-  return keys.filter(k => (before[k] ?? '') !== (after[k] ?? '')).map(k => ({
-    label: fields[k], before: display(before, k), after: display(after, k),
+  return changedFields(before, after).map(({ key, label }) => ({
+    label, before: display(before, key), after: display(after, key),
   }));
 }
 

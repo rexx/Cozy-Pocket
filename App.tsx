@@ -1008,6 +1008,7 @@ const App: React.FC = () => {
           <PullReportsPage
             reports={pullReports}
             transactions={transactions}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
             onEdit={editReportTransaction}
             onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
