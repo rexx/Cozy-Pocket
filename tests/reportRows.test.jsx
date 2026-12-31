@@ -90,16 +90,16 @@ test('hidden, empty and composite fields are legible without a separate diff', a
     subCategoryId: 'bus', name: '', note: 'N'.repeat(160), tags: 'one two', paymentMethod: 'card' };
   await open({ ...pair, after: next }, [next], '雲端覆蓋本機');
   const marked = key => Array.from(document.querySelectorAll('mark[title="' + key + '"]')).map(m => m.textContent);
-  expect(marked('名稱')).toContain('名稱：（空白）');
+  expect(marked('名稱')).toContain('名稱：未填');
   expect(marked('商家').at(-1)).toContain(next.merchant);
   expect(marked('金額')).toEqual(['12,345,678.91', '12.34567']);
   expect(marked('幣別')).toEqual(['JPY', 'USD']);
   expect(marked('日期時間')[1]).toMatch(/:19$/);
-  expect(marked('備註')).toEqual(['備註：（空白）', '備註：' + next.note]);
-  expect(marked('Tag')).toEqual(['Tag：（空白）', '#one', '#two']);
+  expect(marked('備註')).toEqual(['備註：未填', '備註：' + next.note]);
+  expect(marked('Tag')).toEqual(['Tag：未填', '#one', '#two']);
   expect(marked('付款方式')).toEqual(['cash', 'card']);
   expect(marked('類別')).toHaveLength(2);
-  expect(marked('子類別')[0]).toContain('空白');
+  expect(marked('子類別')[0]).toContain('未填');
 });
 
 test('unknown historical category IDs stay distinct in fallback titles', async () => {

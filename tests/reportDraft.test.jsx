@@ -42,7 +42,7 @@ const save = () => click(document.querySelector('svg.lucide-check').closest('but
 test('one choice preserves all unrelated values including seconds and raw tags', async () => {
   await open(old);
   expect(button('名稱')).toBeNull();
-  expect(document.body.textContent).toContain('Latest');
+  expect(document.querySelector('[placeholder=商家]').value).toBe('Latest');
   await click(button('幣別'));
   expect(update).not.toHaveBeenCalled();
   await save();
@@ -84,4 +84,15 @@ test('after applying the complete tag set, a chip can be removed before saving',
   expect(update).not.toHaveBeenCalled();
   await save();
   expect(update.mock.calls[0][0].tags).toBe('b');
+});
+
+test('an empty Before clears only explicitly chosen fields in the draft', async () => {
+  await open({ ...old, name: '', merchant: undefined, tags: '' });
+  for (const field of ['商家', '名稱', 'Tag']) {
+    expect(button(field).textContent).toContain('未填');
+    await click(button(field));
+  }
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update.mock.calls[0][0]).toMatchObject({ name: '', merchant: '', tags: '', timestamp: live.timestamp });
 });

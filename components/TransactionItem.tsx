@@ -68,7 +68,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
     return (
       <mark title={label} className="rounded bg-amber-300/15 text-amber-200 underline decoration-dotted underline-offset-2 box-decoration-clone">
         {(showLabel || !value) && <span>{label}：</span>}
-        {value || '（空白）'}
+        {value || '未填'}
       </mark>
     );
   };

@@ -899,12 +899,18 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     selected: boolean, apply: () => void, available = true) => {
     if ((current ?? '') === (original ?? '')) return null;
     return (
-      <div className="text-xs leading-5 text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        <div>{label} · 開啟時 {current || '（空白）'}</div>
+      <div className="mt-1 min-w-0 text-xs leading-5 text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {(selected || label === '日期時間' || (current?.length ?? 0) > 8 && ['名稱', '商家'].includes(label)) &&
+          <div>開啟時 {current || '未填'}</div>}
         {!available ? <p>Before　{original}（選項未啟用或已失效）</p> : (
           <button type="button" onClick={apply} disabled={selected} aria-label={`套用 Before 的${label}`}
-            className="min-h-11 w-full rounded-xl bg-cyan-500/5 px-3 text-left text-cyan-300 disabled:text-slate-400 whitespace-pre-wrap">
-            <b>{selected ? '已套用' : '套用'} Before</b>　{original || '（空白）'}
+            aria-description={original || '未填，清除此欄'}
+            onPointerDown={label === 'Tag' ? e => e.preventDefault() : undefined}
+            onMouseDown={label === 'Tag' ? e => e.preventDefault() : undefined}
+            className="min-h-11 max-w-full text-left text-amber-200 disabled:text-slate-400 whitespace-pre-wrap">
+            <span className="block rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-1">
+              <b>{selected ? '已套用 ' : ''}Before</b> {original || '未填'}
+            </span>
           </button>
         )}
       </div>
@@ -1139,44 +1145,47 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           }, !!validCategory)}
 
         <div className={before && Math.max(getInitialAmount().length, oldAmount?.length ?? 0) > 4 ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
-          <button onClick={togglePaymentMethod} className={`bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
-            <PaymentIcon size={16} className="text-gray-500" />
-            <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
-          </button>
-          <div className={`flex items-center bg-[#252538] rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
-            <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-white/10 shrink-0 active:scale-95 transition-transform">
-              <Globe size={14} className="text-gray-500" />
-              <span className="text-[11px] text-gray-300 font-black tracking-widest">{currency}</span>
+          <div className="min-w-0">
+            <button onClick={togglePaymentMethod} className={`w-full bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
+              <PaymentIcon size={16} className="text-gray-500" />
+              <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
             </button>
-            <input
-              type="number"
-              step="any"
-              inputMode="decimal"
-              placeholder="0"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                clearAiField('amount');
-                if (validationErrors.amount) {
-                  setValidationErrors((prev) => ({ ...prev, amount: undefined }));
-                }
-              }}
-              className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
-            />
+            {before && editingTransaction && choice('付款方式',
+              editingTransaction.paymentMethod, before.paymentMethod, paymentMethod === before.paymentMethod,
+              () => setPaymentMethod(before.paymentMethod), PAYMENT_METHODS.includes(before.paymentMethod as PaymentMethod))}
+          </div>
+          <div className="min-w-0">
+            <div className={`flex items-center bg-[#252538] rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
+              <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-white/10 shrink-0 active:scale-95 transition-transform">
+                <Globe size={14} className="text-gray-500" />
+                <span className="text-[11px] text-gray-300 font-black tracking-widest">{currency}</span>
+              </button>
+              <input
+                type="number"
+                step="any"
+                inputMode="decimal"
+                placeholder="0"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  clearAiField('amount');
+                  if (validationErrors.amount) {
+                    setValidationErrors((prev) => ({ ...prev, amount: undefined }));
+                  }
+                }}
+                className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
+              />
+            </div>
+            {before && editingTransaction && <div className="flex flex-wrap gap-x-2">
+              {choice('幣別', editingTransaction.currency,
+                before.currency, currency === before.currency, () => setCurrency(before.currency), availableCurrencies.includes(before.currency))}
+              {oldAmount && choice('金額', getInitialAmount(), oldAmount, amount === oldAmount, () => {
+                setAmount(oldAmount);
+                setValidationErrors(prev => ({ ...prev, amount: undefined }));
+              })}
+            </div>}
           </div>
         </div>
-
-        {before && editingTransaction && <>
-          {choice('付款方式',
-            editingTransaction.paymentMethod, before.paymentMethod, paymentMethod === before.paymentMethod,
-            () => setPaymentMethod(before.paymentMethod), PAYMENT_METHODS.includes(before.paymentMethod as PaymentMethod))}
-          {choice('幣別', editingTransaction.currency,
-            before.currency, currency === before.currency, () => setCurrency(before.currency), availableCurrencies.includes(before.currency))}
-          {oldAmount && choice('金額', getInitialAmount(), oldAmount, amount === oldAmount, () => {
-            setAmount(oldAmount);
-            setValidationErrors(prev => ({ ...prev, amount: undefined }));
-          })}
-        </>}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -1193,6 +1202,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="bg-transparent text-white text-right focus:outline-none w-full font-bold placeholder-gray-700 text-sm ml-2"
               />
             </div>
+            {before && editingTransaction && choice('商家', editingTransaction.merchant, before.merchant,
+              merchant === (before.merchant ?? ''), () => setMerchant(before.merchant ?? ''))}
             <SuggestionChips
               items={merchantSuggestions}
               onSelect={(value) => {
@@ -1215,6 +1226,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="w-full bg-transparent text-right text-sm font-bold focus:outline-none placeholder-gray-600 text-white ml-2"
               />
             </div>
+            {before && editingTransaction && choice('名稱', editingTransaction.name, before.name,
+              name === (before.name ?? ''), () => setName(before.name ?? ''))}
             <SuggestionChips
               items={nameSuggestions}
               onSelect={(value) => {
@@ -1224,12 +1237,6 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             />
           </div>
         </div>
-
-        {before && editingTransaction && <>
-          {choice('商家', editingTransaction.merchant, before.merchant, merchant === (before.merchant ?? ''),
-            () => setMerchant(before.merchant ?? ''))}
-          {choice('名稱', editingTransaction.name, before.name, name === before.name, () => setName(before.name))}
-        </>}
 
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
@@ -1271,6 +1278,13 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               className="flex-1 bg-transparent text-sm font-bold focus:outline-none placeholder-gray-600 text-white"
             />
           </div>
+          {before && editingTransaction && choice('Tag', editingTransaction.tags, before.tags,
+            rawTags === before.tags && !tagInput && tagList.join(' ') === tagText(before.tags),
+            () => {
+              setRawTags(before.tags);
+              setTagList(before.tags?.split(/\s+/).filter(Boolean) ?? []);
+              setTagInput('');
+            })}
           <SuggestionChips
             items={tagSuggestions}
             onSelect={(value) => {
@@ -1282,14 +1296,6 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             tone="tag"
           />
         </div>
-
-        {before && editingTransaction && choice('Tag', editingTransaction.tags, before.tags,
-          rawTags === before.tags && !tagInput && tagList.join(' ') === tagText(before.tags),
-          () => {
-            setRawTags(before.tags);
-            setTagList(before.tags?.split(/\s+/).filter(Boolean) ?? []);
-            setTagInput('');
-          })}
 
         <div className={`bg-[#252538] rounded-2xl px-4 py-2 min-h-[156px] border shadow-lg transition-all focus-within:border-white/20 ${getAiBorderClass('note')}`}>
           <textarea

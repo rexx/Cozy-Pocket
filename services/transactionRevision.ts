@@ -18,7 +18,7 @@ export function changes(before: Transaction, after: Transaction) {
   const display = (tx: Transaction, key: keyof typeof fields) => {
     if (key === 'timestamp') return formatReadableDateTime(tx.timestamp) + ':' + String(toEpochSeconds(tx.timestamp) % 60).padStart(2, '0');
     if (key === 'amount') return tx.currency + ' ' + tx.amount;
-    return String(tx[key] || '（空白）');
+    return String(tx[key] || '未填');
   };
   return changedFields(before, after).map(({ key, label }) => ({
     label, before: display(before, key), after: display(after, key),
