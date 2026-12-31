@@ -132,7 +132,14 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
     }
   };
 
+  const selection = useRef(0);
+  const restoreLock = useRef(false);
+  const [restoring, setRestoring] = useState(false);
+  React.useLayoutEffect(() => () => { selection.current++; }, []);
+
   const resetSettingsFileSelection = () => {
+    selection.current++;
+    setIsParsingSettingsFile(false);
     setSettingsBackup(null);
     setSettingsPreview(null);
     setSelectedSettingsFileName('');
@@ -140,22 +147,25 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
   };
 
   const handleSettingsFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (restoreLock.current) return;
     const file = e.target.files?.[0];
+    resetSettingsFileSelection();
     setStatus(idleStatus);
-    setSettingsBackup(null);
-    setSettingsPreview(null);
-    setSelectedSettingsFileName(file?.name || '');
     if (!file) return;
+    const request = selection.current;
+    setSelectedSettingsFileName(file.name);
 
     try {
       setIsParsingSettingsFile(true);
       const { backup, preview } = await parseSettingsBackupFile(file);
+      if (selection.current !== request) return;
       setSettingsBackup(backup);
       setSettingsPreview(preview);
     } catch (err: any) {
+      if (selection.current !== request) return;
       setStatus({ type: 'error', message: `設定檔預覽失敗: ${err.message}` });
     } finally {
-      setIsParsingSettingsFile(false);
+      if (selection.current === request) setIsParsingSettingsFile(false);
     }
   };
 
@@ -165,23 +175,21 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       return;
     }
 
-    const confirmLines = [
-      `將以 ${formatBackupTimestamp(settingsPreview.exportedAt)} 的備份覆蓋同名設定，檔案內沒有的設定會保持不變。`,
-    ];
-    if (settingsPreview.includesSyncCredentials) {
-      confirmLines.push('此檔含同步設定，將套用備份的網址與 Token。更換同步網址但未附 Token 時，將清除舊 Token 並停用同步。只有 Token 而沒有網址時會略過 Token。');
-    }
-    const confirmed = await confirmAction({
-      title: '還原設定？',
-      text: confirmLines.join('\n'),
-      confirmButtonText: '確認還原',
-      cancelButtonText: '取消',
-      tone: settingsPreview.includesSyncCredentials ? 'danger' : 'default',
-    });
-    if (!confirmed) return;
-
+    if (restoreLock.current) return;
+    restoreLock.current = true;
+    setRestoring(true);
+    const request = selection.current;
     try {
-      const result = await restoreSettingsBackup(settingsBackup);
+      const confirmed = await confirmAction({
+        title: '還原設定？',
+        text: `將以 ${formatBackupTimestamp(settingsPreview.exportedAt)} 的備份覆蓋同名設定。\n${settingsPreview.syncNotice}`,
+        confirmButtonText: '確認還原',
+        cancelButtonText: '取消',
+        tone: settingsPreview.includesSyncCredentials ? 'danger' : 'default',
+      });
+      if (!confirmed || selection.current !== request) return;
+      const result = await restoreSettingsBackup(settingsBackup, settingsPreview.syncAction);
+      if (selection.current !== request) return;
       resetSettingsFileSelection();
       const summary = `已還原設定 ${result.settingCount} 項${
         result.pullReportCount > 0 ? `、同步紀錄 ${result.pullReportCount} 筆` : ''
@@ -202,6 +210,9 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       setStatus({ type: 'success', message: `${summary}\n重新載入 App 後才會套用` });
     } catch (err: any) {
       setStatus({ type: 'error', message: `設定還原失敗: ${err.message}` });
+    } finally {
+      restoreLock.current = false;
+      setRestoring(false);
     }
   };
 
@@ -440,6 +451,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           </div>
 
           <input
+            disabled={restoring}
             ref={settingsFileInputRef}
             type="file"
             accept=".json,application/json"
@@ -448,6 +460,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           />
           <button
             type="button"
+            disabled={restoring}
             onClick={() => settingsFileInputRef.current?.click()}
             className={`${sectionSecondaryButtonClassName} w-full justify-center`}
           >
@@ -471,7 +484,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
                   Gemini API key：{settingsPreview.includesGeminiApiKey ? '包含' : '未包含'}
                 </p>
                 <p className={settingsPreview.includesSyncCredentials ? 'text-amber-200' : ''}>
-                  同步設定：{settingsPreview.includesSyncCredentials ? '包含' : '未包含'}
+                  {settingsPreview.syncNotice}
                 </p>
               </div>
               {settingsPreview.skippedEntryCount > 0 && (
@@ -483,6 +496,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           {settingsPreview && (
             <button
               type="button"
+              disabled={restoring}
               onClick={() => void handleRestoreSettings()}
               className={`${sectionSecondaryButtonClassName} w-full justify-center`}
             >

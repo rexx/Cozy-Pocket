@@ -26,7 +26,7 @@ export const sameCredentials = (a: Credentials, b: Credentials | null) =>
 
 // Called inside the credential writer's transaction. An A-B-A change must
 // invalidate even a request whose URL and token match the final pair.
-const finishCredentialChange = async (before: Credentials): Promise<Credentials> => {
+export const finishCredentialChange = async (before: Credentials): Promise<Credentials> => {
   const after = await readCredentials();
   if (sameCredentials(before, after)) return after;
   const generation = crypto.randomUUID();
@@ -35,12 +35,20 @@ const finishCredentialChange = async (before: Credentials): Promise<Credentials>
   return { ...after, generation };
 };
 
-// Every writer must rotate the device-local generation in the same commit.
-export const writeSyncSettings = (write: (before: Credentials) => Promise<unknown>) =>
-  db.transaction('rw', [db.settings, db.transactions], async () => {
-    const before = await readCredentials();
-    await write(before);
-    await finishCredentialChange(before);
+export const saveCredentials = async (expected: Credentials | null, next: Credentials) =>
+  db.transaction('rw', db.settings, db.transactions, async () => {
+    const current = await readCredentials();
+    if (!sameCredentials(current, expected)) throw new Error('同步設定已變更，請重新載入後再設定');
+    if (staging) {
+      if (next.apiUrl) await db.settings.put({ key: testSheetKey, value: next });
+      else await db.settings.delete(testSheetKey);
+    } else {
+      await db.settings.bulkPut([
+        { key: 'syncApiUrl', value: next.apiUrl },
+        { key: 'syncToken', value: next.token },
+      ]);
+    }
+    return finishCredentialChange(current);
   });
 
 export class SyncConfigChanged extends Error {

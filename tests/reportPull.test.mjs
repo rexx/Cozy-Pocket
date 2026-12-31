@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { db } from '../db';
 import { pullTransactionsFromCloud, syncCreateItems } from '../services/cloudSyncService';
 import { canRestore, deleteRevision, saveRevision } from '../services/transactionRevision';
-import { readCredentials, writeSyncSettings, generationKey } from '../services/syncCredentialsService';
+import { readCredentials, saveCredentials, generationKey } from '../services/syncCredentialsService';
 import { restoreSettingsBackup, buildSettingsBackup } from '../services/settingsBackupService';
 
 const pending = {
@@ -34,7 +34,7 @@ test('confirmation and immediate dispatch cannot follow a changed endpoint', asy
   await db.transactions.put(pending);
   const opened = await readCredentials();
   const restored = await saveRevision(pending, { ...pending, amount: 55 }, opened);
-  await writeSyncSettings(() => db.settings.bulkPut(file(nextUrl).settings));
+  await saveCredentials(opened, { apiUrl: nextUrl, token: 'new' });
   await expect(saveRevision(restored, pending, opened)).rejects.toThrow(/同步設定已變更/);
   expect(await syncCreateItems([restored], undefined, opened)).toMatchObject([{ status: 'error' }]);
   expect(fetch).not.toHaveBeenCalled();
@@ -50,7 +50,7 @@ test('a late upload ACK after ABA cannot mark a report restore synced', async ()
   fetch.mockImplementationOnce(() => { sent.resolve(); return reply.promise; });
   const run = syncCreateItems([restored], undefined, opened);
   await sent.promise;
-  await writeSyncSettings(() => db.settings.bulkPut(file(nextUrl).settings));
+  await saveCredentials(opened, { apiUrl: nextUrl, token: 'new' });
   const backup = file(url, 'old');
   backup.settings.push({ key: generationKey, value: 'replayed' });
   await restoreSettingsBackup(backup);

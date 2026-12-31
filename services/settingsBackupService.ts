@@ -1,4 +1,5 @@
-import { cleanCredential, generationKey, writeSyncSettings } from './syncCredentialsService';
+import { cleanCredential, finishCredentialChange, generationKey, readCredentials, type Credentials } from './syncCredentialsService';
+import { isPullReport } from './pullReportValidationService';
 import { channel } from '../channel';
 import { format } from 'date-fns';
 import { db, type AppSetting } from '../db';
@@ -31,6 +32,8 @@ export interface SettingsBackupPreview {
   pullReportCount: number;
   includesGeminiApiKey: boolean;
   includesSyncCredentials: boolean;
+  syncNotice: string;
+  syncAction: SyncAction;
   skippedEntryCount: number;
 }
 
@@ -93,7 +96,7 @@ const sanitizeSettings = (raw: unknown): { settings: AppSetting[]; skipped: numb
   const settings: AppSetting[] = [];
   let skipped = 0;
   for (const entry of raw) {
-    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || !('value' in entry)) {
+    if (!isRecord(entry) || typeof entry.key !== 'string' || !entry.key.trim() || entry.key === generationKey || !('value' in entry)) {
       skipped++;
       continue;
     }
@@ -104,21 +107,48 @@ const sanitizeSettings = (raw: unknown): { settings: AppSetting[]; skipped: numb
 
 const sanitizePullReports = (raw: unknown): { reports: PullReport[]; skipped: number } => {
   if (raw === undefined) return { reports: [], skipped: 0 };
-  if (!Array.isArray(raw)) return { reports: [], skipped: 0 };
+  if (!Array.isArray(raw)) return { reports: [], skipped: 1 };
   const reports: PullReport[] = [];
   let skipped = 0;
   for (const entry of raw) {
-    if (!isRecord(entry) || typeof entry.id !== 'string' || !entry.id.trim()) {
+    if (!isPullReport(entry)) {
       skipped++;
       continue;
     }
-    reports.push(entry as unknown as PullReport);
+    reports.push(entry);
   }
   return { reports, skipped };
 };
 
+type SyncAction = 'unchanged' | 'replace' | 'retain' | 'disable';
+
+const planSync = (settings: AppSetting[], current?: Credentials): {
+  action: SyncAction;
+  notice: string;
+} => {
+  const urls = settings.filter(s => s.key === SYNC_API_URL_SETTING_KEY);
+  const tokens = settings.filter(s => s.key === SYNC_TOKEN_SETTING_KEY);
+  if (urls.length > 1 || tokens.length > 1) throw new Error('備份檔含重複的同步設定');
+  const apiUrl = cleanCredential(urls[0]?.value);
+  const token = cleanCredential(tokens[0]?.value);
+  if (apiUrl && apiUrl !== 'mock://cloud-sync' &&
+      (!URL.canParse(apiUrl) || !['https:', 'http:'].includes(new URL(apiUrl).protocol))) {
+    throw new Error('同步 URL 格式錯誤，未還原');
+  }
+  const presence = (included: boolean, value: string) => !included ? '未包含' : value ? '包含' : '空白或無效';
+  const prefix = `同步 URL：${presence(!!urls.length, apiUrl)}，Token：${presence(!!tokens.length, token)}。`;
+  if (!urls.length) {
+    return { action: 'unchanged', notice: prefix + (tokens.length ? '略過單獨的 Token，' : '') + '同步設定不變。' };
+  }
+  if (apiUrl && token) return { action: 'replace', notice: prefix + '套用備份的配對，無需重新授權。' };
+  if (!tokens.length && apiUrl && apiUrl === current?.apiUrl && current.token) {
+    return { action: 'retain', notice: prefix + '網址相同，保留本機 Token，無需重新授權。' };
+  }
+  return { action: 'disable', notice: prefix + '停用同步並清除本機 Token，請重新輸入 Token 授權。' };
+};
+
 export const parseSettingsBackup = (
-  raw: unknown
+  raw: unknown, current?: Credentials
 ): { backup: SettingsBackupFile; preview: SettingsBackupPreview } => {
   if (!isRecord(raw) || typeof raw.schemaVersion !== 'number') {
     throw new Error('這不是 Cozy Pocket 的設定備份檔');
@@ -131,7 +161,7 @@ export const parseSettingsBackup = (
   const { reports, skipped: skippedReports } = sanitizePullReports(raw.pullReports);
 
   if (settings.length === 0 && reports.length === 0) {
-    throw new Error('備份檔內沒有可還原的設定');
+    throw new Error(`備份檔內沒有可還原的設定，略過無效項目 ${skippedSettings + skippedReports} 項`);
   }
 
   const settingKeys = settings.map((setting) => setting.key);
@@ -143,12 +173,15 @@ export const parseSettingsBackup = (
     ...(reports.length > 0 ? { pullReports: reports } : {}),
   };
 
+  const plan = planSync(settings, current);
   const preview: SettingsBackupPreview = {
     exportedAt: backup.exportedAt,
     schemaVersion: backup.schemaVersion,
     settingKeys,
     pullReportCount: reports.length,
     includesGeminiApiKey: settingKeys.includes(GEMINI_API_KEY_SETTING_KEY),
+    syncNotice: plan.notice,
+    syncAction: plan.action,
     includesSyncCredentials: settingKeys.includes(SYNC_TOKEN_SETTING_KEY) || settingKeys.includes(SYNC_API_URL_SETTING_KEY),
     skippedEntryCount: skippedSettings + skippedReports,
   };
@@ -167,39 +200,31 @@ export const parseSettingsBackupFile = async (
   } catch {
     throw new Error('檔案不是有效的 JSON');
   }
-  return parseSettingsBackup(raw);
+  return parseSettingsBackup(raw, await readCredentials());
 };
 
-// Restore merges rather than replaces: keys absent from the file keep their
-// current values, so a backup exported without the API key cannot silently
-// wipe the key already set on this install.
+// Re-evaluate inside the write transaction. A concurrent edit that changes
+// the confirmed outcome must go through preview again.
 export const restoreSettingsBackup = async (
-  backup: SettingsBackupFile
+  backup: SettingsBackupFile, expectedAction?: SyncAction
 ): Promise<SettingsBackupRestoreResult> => {
   if (channel) throw new Error('測試版不支援還原設定');
-  const urls = backup.settings.filter(s => s.key === SYNC_API_URL_SETTING_KEY);
-  const tokens = backup.settings.filter(s => s.key === SYNC_TOKEN_SETTING_KEY);
-  if (urls.length > 1 || tokens.length > 1) throw new Error('備份檔含重複的同步設定');
-  const apiUrl = cleanCredential(urls[0]?.value);
-  const settings = backup.settings.filter(s => s.key !== generationKey &&
-    (s.key !== SYNC_TOKEN_SETTING_KEY || !!apiUrl));
-  if (settings.length > 0) {
-    await writeSyncSettings(async before => {
-      // Never pair a changed destination with the previous endpoint's secret.
-      if (urls.length && (!apiUrl || (apiUrl !== before.apiUrl && !tokens.length))) {
-        await db.settings.delete(SYNC_TOKEN_SETTING_KEY);
-      }
-      await db.settings.bulkPut(settings);
-    });
-  }
-
-  const pullReports = backup.pullReports ?? [];
-  if (pullReports.length > 0) {
-    await db.pullReports.bulkPut(pullReports);
-  }
-
-  return {
-    settingCount: settings.length,
-    pullReportCount: pullReports.length,
-  };
+  return db.transaction('rw', [db.settings, db.transactions, db.pullReports], async () => {
+    const current = await readCredentials();
+    const plan = planSync(backup.settings, current);
+    if (expectedAction !== undefined && expectedAction !== plan.action) {
+      throw new Error('同步設定已變更，請重新選檔預覽');
+    }
+    const settings = backup.settings.filter(s =>
+      s.key !== generationKey && (s.key !== SYNC_TOKEN_SETTING_KEY || plan.action === 'replace')
+    ).map(s => s.key === SYNC_API_URL_SETTING_KEY || s.key === SYNC_TOKEN_SETTING_KEY
+      ? { key: s.key, value: cleanCredential(s.value) } : s);
+    if (plan.action === 'disable') await db.settings.delete(SYNC_TOKEN_SETTING_KEY);
+    if (settings.length) await db.settings.bulkPut(settings);
+    if (plan.action !== 'unchanged') await finishCredentialChange(current);
+    const reports = backup.pullReports ?? [];
+    if (!reports.every(isPullReport)) throw new Error('同步紀錄格式錯誤');
+    if (reports.length) await db.pullReports.bulkPut(reports);
+    return { settingCount: settings.length, pullReportCount: reports.length };
+  });
 };
