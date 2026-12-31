@@ -1,3 +1,4 @@
+import { readCredentials, sameCredentials, SyncConfigChanged, type Credentials } from './syncCredentialsService';
 import { db } from '../db';
 import { formatReadableDateTime, toEpochSeconds } from '../time';
 import type { PullReportEntry, Transaction } from '../types';
@@ -53,8 +54,9 @@ export function deleteRevision(expected: Transaction) {
   });
 }
 
-export function saveRevision(expected: Transaction, source: Transaction) {
-  return db.transaction('rw', db.transactions, async () => {
+export function saveRevision(expected: Transaction, source: Transaction, restoreConfig?: Credentials) {
+  return db.transaction('rw', db.transactions, db.settings, async () => {
+    if (restoreConfig && !sameCredentials(restoreConfig, await readCredentials())) throw new SyncConfigChanged();
     const current = await db.transactions.get(expected.id);
     if (!current || source.id !== current.id || !matchesRevision(current, expected)) return null;
 

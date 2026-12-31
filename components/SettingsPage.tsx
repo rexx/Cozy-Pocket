@@ -1,3 +1,4 @@
+import { writeSyncSettings } from '../services/syncCredentialsService';
 import type { Reviewed } from '../services/managementWriteService';
 import { channel, clearLocalKeys, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../channel';
 
@@ -232,10 +233,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     if (staging) {
       if (enableTestSheet) {
         const value = testSheetConfig(syncApiUrl.trim(), syncToken);
-        await db.settings.put({ key: testSheetKey, value });
+        await writeSyncSettings(() => db.settings.put({ key: testSheetKey, value }));
         setTestSheetEnabled(true);
       } else {
-        await db.settings.delete(testSheetKey);
+        await writeSyncSettings(() => db.settings.delete(testSheetKey));
         setTestSheetEnabled(false);
         setSyncApiUrl('');
         setSyncToken('');
@@ -243,11 +244,12 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       onDataChange();
       return onTriggerSync('同步設定後立即同步');
     }
-    await db.settings.bulkPut([
+    await writeSyncSettings(() => db.settings.bulkPut([
       { key: 'syncApiUrl', value: syncApiUrl.trim() },
       { key: 'syncToken', value: syncToken.trim() }
-    ]);
+    ]));
     onDataChange();
+    if (!syncApiUrl.trim() || !syncToken.trim()) return { total: 0, failed: 0, skippedOffline: false };
     return onTriggerSync('同步設定後立即同步');
   };
 
@@ -430,7 +432,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             testSheetEnabled={testSheetEnabled}
             syncApiUrl={syncApiUrl}
             syncToken={syncToken}
-            setSyncApiUrl={setSyncApiUrl}
+            setSyncApiUrl={value => {
+              if (value.trim() !== syncApiUrl.trim()) setSyncToken('');
+              setSyncApiUrl(value);
+            }}
             setSyncToken={setSyncToken}
             onSaveSyncConfig={saveSyncConfig}
             onOpenSyncProgress={onOpenSyncProgress}

@@ -169,7 +169,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       `將以 ${formatBackupTimestamp(settingsPreview.exportedAt)} 的備份覆蓋同名設定，檔案內沒有的設定會保持不變。`,
     ];
     if (settingsPreview.includesSyncCredentials) {
-      confirmLines.push('此檔含同步設定，還原後本機會改用備份中的雲端端點與 token。');
+      confirmLines.push('此檔含同步設定，將套用備份的網址與 Token。更換同步網址但未附 Token 時，將清除舊 Token 並停用同步。只有 Token 而沒有網址時會略過 Token。');
     }
     const confirmed = await confirmAction({
       title: '還原設定？',

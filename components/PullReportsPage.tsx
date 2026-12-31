@@ -1,3 +1,4 @@
+import { isPullReport } from '../services/pullReportValidationService';
 import { canRestore, changes, matchesRevision } from '../services/transactionRevision';
 import { confirmAction } from '../services/dialogService';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -10,7 +11,7 @@ interface PullReportsPageProps {
   reports: PullReport[];
   transactions: Transaction[];
   onEdit: (id: string) => Promise<void>;
-  onRestore: (entry: PullReportEntry) => Promise<void>;
+  onRestore: (entry: PullReportEntry, confirm: () => Promise<boolean>) => Promise<void>;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
   focusReportId?: string;
@@ -54,6 +55,8 @@ const REASON_LABELS: Record<PullReportEntry['reason'], string> = {
   identical: '版本與時間完全相同',
   content_mismatch: '同版內容不同，雲端為準',
   invalid_cloud_item: '雲端資料格式不合法',
+  deleted_during_pull: '拉取期間已刪除',
+  year_conflict: '跨年度版本衝突',
   local_write_failed: '本地寫入失敗',
   push_back_failed: '回推雲端失敗',
 };
@@ -108,11 +111,14 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 };
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
-  reports, transactions, onEdit, onRestore,
+  reports: storedReports,
+  transactions, onEdit, onRestore,
   onClose,
   onDeleteReport,
   focusReportId,
 }) => {
+  const reports = useMemo(() => storedReports.filter(isPullReport), [storedReports]);
+  const skipped = storedReports.length - reports.length;
   const [selectedReportId, setSelectedReportId] = useState<string>(focusReportId || reports[0]?.id || '');
   const [reportIdPendingDelete, setReportIdPendingDelete] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | null>(null);
@@ -165,12 +171,12 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     try {
       const details = changes(entry.after, entry.before)
         .map(d => d.label + '：' + d.before + ' → ' + d.after);
-      if (await confirmAction({
+      await onRestore(entry, () => confirmAction({
         title: '還原交易？',
         preserveLineBreaks: true,
         text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n\n'),
         confirmButtonText: '確認還原',
-      })) await onRestore(entry);
+      }));
     } finally {
       restoring.current = false;
     }
@@ -206,6 +212,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
 
       <div className="flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.1),_transparent_28%),linear-gradient(180deg,_#1f2235_0%,_#171a29_48%,_#121520_100%)] px-4 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
+          {skipped > 0 && <p className="text-amber-200">略過 {skipped} 筆格式異常的同步紀錄，原始資料仍在本機。</p>}
           {reports.length === 0 ? (
             <div className="rounded-[28px] border border-dashed border-white/10 bg-white/[0.035] px-6 py-10 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/15 bg-cyan-500/10 text-cyan-200">

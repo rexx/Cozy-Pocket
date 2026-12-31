@@ -1,3 +1,4 @@
+import { cleanCredential, generationKey, writeSyncSettings } from './syncCredentialsService';
 import { channel } from '../channel';
 import { format } from 'date-fns';
 import { db, type AppSetting } from '../db';
@@ -56,7 +57,7 @@ export const buildSettingsBackup = async (
 ): Promise<SettingsBackupFile> => {
   if (channel) throw new Error('測試版不支援設定備份');
   const storedSettings = await db.settings.toArray();
-  const excludedKeys = new Set<string>();
+  const excludedKeys = new Set<string>([generationKey]);
   if (!options.includeGeminiApiKey) excludedKeys.add(GEMINI_API_KEY_SETTING_KEY);
   if (!options.includeSyncToken) excludedKeys.add(SYNC_TOKEN_SETTING_KEY);
 
@@ -176,8 +177,20 @@ export const restoreSettingsBackup = async (
   backup: SettingsBackupFile
 ): Promise<SettingsBackupRestoreResult> => {
   if (channel) throw new Error('測試版不支援還原設定');
-  if (backup.settings.length > 0) {
-    await db.settings.bulkPut(backup.settings);
+  const urls = backup.settings.filter(s => s.key === SYNC_API_URL_SETTING_KEY);
+  const tokens = backup.settings.filter(s => s.key === SYNC_TOKEN_SETTING_KEY);
+  if (urls.length > 1 || tokens.length > 1) throw new Error('備份檔含重複的同步設定');
+  const apiUrl = cleanCredential(urls[0]?.value);
+  const settings = backup.settings.filter(s => s.key !== generationKey &&
+    (s.key !== SYNC_TOKEN_SETTING_KEY || !!apiUrl));
+  if (settings.length > 0) {
+    await writeSyncSettings(async before => {
+      // Never pair a changed destination with the previous endpoint's secret.
+      if (urls.length && (!apiUrl || (apiUrl !== before.apiUrl && !tokens.length))) {
+        await db.settings.delete(SYNC_TOKEN_SETTING_KEY);
+      }
+      await db.settings.bulkPut(settings);
+    });
   }
 
   const pullReports = backup.pullReports ?? [];
@@ -186,7 +199,7 @@ export const restoreSettingsBackup = async (
   }
 
   return {
-    settingCount: backup.settings.length,
+    settingCount: settings.length,
     pullReportCount: pullReports.length,
   };
 };

@@ -1,3 +1,5 @@
+import { readCredentials, SyncConfigChanged, type Credentials } from './services/syncCredentialsService';
+
 import { saveRevision, canRestore, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
@@ -237,23 +239,21 @@ const App: React.FC = () => {
         paymentMethodDisplayModeSetting,
         homeNavArrowsVisibleSetting,
         errorBannerVisibleSetting,
-        syncApiUrlSetting,
-        syncTokenSetting,
+        credentials,
       ] = await Promise.all([
         db.settings.get('defaultCurrency'),
         db.settings.get('enabledCurrencies'),
         db.settings.get(PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY),
         db.settings.get(HOME_NAV_ARROWS_VISIBLE_SETTING_KEY),
         db.settings.get(ERROR_BANNER_VISIBLE_SETTING_KEY),
-        db.settings.get('syncApiUrl'),
-        db.settings.get('syncToken'),
+        readCredentials(),
       ]);
       const enabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
       setDefaultCurrency(getPreferredCurrency(defaultCurrencySetting?.value, enabledCurrencies));
       setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
       setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
       setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
-      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
+      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean(credentials.apiUrl && credentials.token));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
     }
@@ -661,25 +661,25 @@ const App: React.FC = () => {
     return false;
   };
 
-  const commitRevision = async (expected: Transaction, source: Transaction, restore: boolean) => {
+  const commitRevision = async (expected: Transaction, source: Transaction, restoreConfig?: Credentials) => {
     try {
-      const merged = await saveRevision(expected, source);
+      const merged = await saveRevision(expected, source, restoreConfig);
       if (!merged) {
         showToast('交易已變更或已刪除，請先檢查最新交易');
         return false;
       }
       setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
-      if (!restore) {
+      if (!restoreConfig) {
         selectTransactionDate(merged);
         clearEditingTransaction();
       }
-      showToast(restore ? '已還原交易' : '已儲存修改');
+      showToast(restoreConfig ? '已還原交易' : '已儲存修改');
 
       void (async () => {
         if (isOffline()) {
           return;
         }
-        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress));
+        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress, restoreConfig));
         const failed = results.find(r => r.id === merged.id && r.status === 'error');
         if (failed) {
           setCapturedErrors(prev => [...prev, `Sync Error [${merged.id}]: ${failed.message || 'Update sync failed'}`]);
@@ -688,14 +688,14 @@ const App: React.FC = () => {
       })();
       return true;
     } catch (err: any) {
-      showToast('交易寫入失敗');
+      showToast(err instanceof SyncConfigChanged ? err.message : '交易寫入失敗');
       setCapturedErrors(prev => [...prev, `Update Error: ${err.message}`]);
       return false;
     }
   };
 
   const updateTransaction = (updated: Transaction) =>
-    editingTransaction ? commitRevision(editingTransaction, updated, false) : Promise.resolve(false);
+    editingTransaction ? commitRevision(editingTransaction, updated) : Promise.resolve(false);
 
   const editReportTransaction = async (id: string) => {
     try {
@@ -707,8 +707,14 @@ const App: React.FC = () => {
     }
   };
 
-  const restoreTransaction = async (entry: PullReportEntry) => {
-    if (canRestore(entry)) await commitRevision(entry.after, entry.before, true);
+  const restoreTransaction = async (entry: PullReportEntry, confirm: () => Promise<boolean>) => {
+    if (!canRestore(entry)) return;
+    try {
+      const config = await readCredentials();
+      if (await confirm()) await commitRevision(entry.after, entry.before, config);
+    } catch {
+      showToast('無法確認同步設定，未還原交易');
+    }
   };
 
   const deleteTransaction = async (expected: Transaction) => {
