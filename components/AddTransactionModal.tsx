@@ -22,6 +22,7 @@ import { getPaymentMethodIconOrFallback } from './paymentMethodIcons';
 import { GEMINI_API_KEY_SETTING_KEY, getGeminiApiKey } from '../preferences';
 
 const IconMap = categoryIconMap;
+const tagText = (raw?: string) => (raw ?? '').trim().replace(/\s+/g, ' ');
 
 interface ValidationErrors {
   amount?: string;
@@ -151,6 +152,7 @@ interface AddTransactionModalProps {
   onDuplicate?: (transaction: Transaction) => void;
   onRetrySyncTransaction?: (id: string) => Promise<void>;
   initialDate: Date;
+  reportBefore?: Transaction;
   editingTransaction?: Transaction | null;
   prefilledTransaction?: Omit<Transaction, 'id'> | null;
   syncInfo?: TransactionSyncInfo | null;
@@ -216,6 +218,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onDuplicate,
   onRetrySyncTransaction,
   initialDate, 
+  reportBefore,
   editingTransaction,
   prefilledTransaction,
   syncInfo,
@@ -248,7 +251,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>(sourceTransaction?.type || '支出');
   const [amount, setAmount] = useState(getInitialAmount());
   const [currency, setCurrency] = useState(sourceTransaction?.currency || 'TWD');
-  const [availableCurrencies, setAvailableCurrencies] = useState<string[]>([...SUPPORTED_CURRENCIES]);
+  const [availableCurrencies, setAvailableCurrencies] = useState<string[]>(reportBefore ? [] : [...SUPPORTED_CURRENCIES]);
   const [isSubView, setIsSubView] = useState(false);
   const [categoryId, setCategoryId] = useState<string | undefined>(sourceTransaction?.categoryId);
   const [subCategoryId, setSubCategoryId] = useState<string | undefined>(sourceTransaction?.subCategoryId);
@@ -268,6 +271,10 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [tagList, setTagList] = useState<string[]>(
     sourceTransaction?.tags ? sourceTransaction.tags.split(/\s+/).filter(t => t.length > 0) : []
   );
+  // The ordinary minute picker and tag chips cannot represent seconds or original spacing.
+  const before = editingTransaction && reportBefore?.id === editingTransaction.id ? reportBefore : undefined;
+  const [exactTime, setExactTime] = useState(before ? editingTransaction?.timestamp : undefined);
+  const [rawTags, setRawTags] = useState(editingTransaction?.tags);
   const [tagInput, setTagInput] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [aiInput, setAiInput] = useState('');
@@ -382,7 +389,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setIsCategoryCollapsed(false);
     setValidationErrors((prev) => ({ ...prev, category: undefined, subCategory: undefined }));
     clearAiField('category');
-    if (!isEditing) {
+    if (!isEditing || before) {
       setCategoryId(undefined);
       setSubCategoryId(undefined);
     }
@@ -635,7 +642,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     }
 
     const baseDate = new Date(`${currentDateStr}T${currentTime}`);
-    const timestamp = toEpochSeconds(baseDate.getTime());
+    const timestamp = exactTime ?? toEpochSeconds(baseDate.getTime());
 
     const data: Omit<Transaction, 'id'> = {
       type: transactionType,
@@ -644,12 +651,13 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       categoryId: categoryId!,
       subCategoryId,
       name: name || '',
-      note,
-      merchant,
+      note: before && !note && !editingTransaction?.note ? editingTransaction?.note : note,
+      merchant: before && !merchant && !editingTransaction?.merchant ? editingTransaction?.merchant : merchant,
       paymentMethod,
       timestamp,
       readableDateTime: formatReadableDateTime(timestamp),
-      tags: joinTags(finalTagList)
+      tags: before && finalTagList.join(' ') === tagText(rawTags)
+        ? rawTags : joinTags(finalTagList)
     };
 
     if (isEditing && onUpdate && editingTransaction) {
@@ -887,6 +895,33 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     );
   };
 
+  const choice = (label: string, current: string | undefined, original: string | undefined,
+    selected: boolean, apply: () => void, available = true) => {
+    if ((current ?? '') === (original ?? '')) return null;
+    return (
+      <div className="text-xs leading-5 text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <div>{label} · 開啟時 {current || '（空白）'}</div>
+        {!available ? <p>Before　{original}（選項未啟用或已失效）</p> : (
+          <button type="button" onClick={apply} disabled={selected} aria-label={`套用 Before 的${label}`}
+            className="min-h-11 w-full rounded-xl bg-cyan-500/5 px-3 text-left text-cyan-300 disabled:text-slate-400 whitespace-pre-wrap">
+            <b>{selected ? '已套用' : '套用'} Before</b>　{original || '（空白）'}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const categoryPath = (tx: Transaction) => {
+    const category = getCategoryByType(tx.type, tx.categoryId);
+    const sub = category?.subcategories?.find(item => item.id === tx.subCategoryId);
+    return [tx.type, category?.name ?? tx.categoryId, sub?.name ?? tx.subCategoryId].filter(Boolean).join(' ／ ');
+  };
+  const oldCategory = before && getCategoryByType(before.type, before.categoryId);
+  const validCategory = oldCategory && (before?.type === '支出'
+    ? oldCategory.subcategories?.some(item => item.id === before.subCategoryId) : !before?.subCategoryId);
+  const oldAmount = before && String(before.amount * (before.type === '支出' ? -1 : 1));
+  const precise = (timestamp: number) => format(toEpochMillis(timestamp), 'yyyy-MM-dd HH:mm:ss');
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#1a1c2c] animate-slide-up select-none overflow-hidden text-slate-200">
       <div className="flex-none">
@@ -1092,7 +1127,18 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        {before && editingTransaction && choice('收支與類別', categoryPath(editingTransaction),
+          categoryPath(before), activeTab === before.type && categoryId === before.categoryId &&
+          subCategoryId === before.subCategoryId, () => {
+            setActiveTab(before.type);
+            setCategoryId(before.categoryId);
+            setSubCategoryId(before.subCategoryId);
+            setIsSubView(false);
+            setIsCategoryCollapsed(true);
+            setValidationErrors(prev => ({ amount: prev.amount }));
+          }, !!validCategory)}
+
+        <div className={before && Math.max(getInitialAmount().length, oldAmount?.length ?? 0) > 4 ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
           <button onClick={togglePaymentMethod} className={`bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
             <PaymentIcon size={16} className="text-gray-500" />
             <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
@@ -1119,6 +1165,18 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             />
           </div>
         </div>
+
+        {before && editingTransaction && <>
+          {choice('付款方式',
+            editingTransaction.paymentMethod, before.paymentMethod, paymentMethod === before.paymentMethod,
+            () => setPaymentMethod(before.paymentMethod), PAYMENT_METHODS.includes(before.paymentMethod as PaymentMethod))}
+          {choice('幣別', editingTransaction.currency,
+            before.currency, currency === before.currency, () => setCurrency(before.currency), availableCurrencies.includes(before.currency))}
+          {oldAmount && choice('金額', getInitialAmount(), oldAmount, amount === oldAmount, () => {
+            setAmount(oldAmount);
+            setValidationErrors(prev => ({ ...prev, amount: undefined }));
+          })}
+        </>}
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -1167,21 +1225,34 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
         </div>
 
+        {before && editingTransaction && <>
+          {choice('商家', editingTransaction.merchant, before.merchant, merchant === (before.merchant ?? ''),
+            () => setMerchant(before.merchant ?? ''))}
+          {choice('名稱', editingTransaction.name, before.name, name === before.name, () => setName(before.name))}
+        </>}
+
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
             <CalendarIcon size={16} className="text-gray-500" />
-            <input type="date" value={currentDateStr} onChange={(e) => setCurrentDateStr(e.target.value)} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+            <input type="date" value={currentDateStr} onChange={(e) => { setExactTime(undefined); setCurrentDateStr(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
           </div>
           <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
             <Clock size={16} className="text-gray-500" />
-            <input type="time" value={currentTime} onChange={(e) => setCurrentTime(e.target.value)} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+            <input type="time" value={currentTime} onChange={(e) => { setExactTime(undefined); setCurrentTime(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
           </div>
         </div>
 
+        {before && editingTransaction && choice('日期時間', precise(editingTransaction.timestamp),
+          precise(before.timestamp), exactTime === before.timestamp, () => {
+            setExactTime(before.timestamp);
+            setCurrentDateStr(format(toEpochMillis(before.timestamp), 'yyyy-MM-dd'));
+            setCurrentTime(format(toEpochMillis(before.timestamp), 'HH:mm'));
+          })}
+
         <div className="bg-[#252538] rounded-2xl p-4 border border-white/5 shadow-lg transition-all focus-within:border-white/20">
           <div className="flex flex-wrap gap-2 mb-2">
-            {tagList.map(tag => (
-              <span key={tag} className="flex items-center gap-1 bg-cyan-500/10 text-cyan-400 text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20">
+            {tagList.map((tag, index) => (
+              <span key={index + tag} className={`${before ? "max-w-full [overflow-wrap:anywhere]" : ""} flex items-center gap-1 bg-cyan-500/10 text-cyan-400 text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20`}>
                 #{tag}
                 <button onClick={() => removeTag(tag)} className="p-0.5 hover:text-white"><X size={10} /></button>
               </span>
@@ -1212,6 +1283,14 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           />
         </div>
 
+        {before && editingTransaction && choice('Tag', editingTransaction.tags, before.tags,
+          rawTags === before.tags && !tagInput && tagList.join(' ') === tagText(before.tags),
+          () => {
+            setRawTags(before.tags);
+            setTagList(before.tags?.split(/\s+/).filter(Boolean) ?? []);
+            setTagInput('');
+          })}
+
         <div className={`bg-[#252538] rounded-2xl px-4 py-2 min-h-[156px] border shadow-lg transition-all focus-within:border-white/20 ${getAiBorderClass('note')}`}>
           <textarea
             rows={4}
@@ -1224,6 +1303,9 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             className="w-full h-full min-h-[140px] bg-transparent resize-none text-sm focus:outline-none placeholder-gray-700 text-white font-light leading-relaxed"
           />
         </div>
+
+        {before && editingTransaction && choice('備註', editingTransaction.note, before.note,
+          note === (before.note ?? ''), () => setNote(before.note ?? ''))}
 
         {isEditing && (
           <>

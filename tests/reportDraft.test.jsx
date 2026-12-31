@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import AddTransactionModal from '../components/AddTransactionModal';
+
+vi.mock('../db', () => ({ db: { settings: {
+  get: async key => key === 'enabledCurrencies' ? { value: ['JPY', 'USD'] } : undefined,
+} } }));
+const live = Object.freeze({
+  id: 'fixture', type: '支出', categoryId: 'food', subCategoryId: 'other_food', amount: -12.34,
+  currency: 'JPY', name: 'Tea', merchant: 'Latest', timestamp: 1735722019, tags: 'z  a',
+  paymentMethod: '現金', version: 9,
+});
+const old = Object.freeze({
+  ...live, type: '收入', categoryId: 'salary', subCategoryId: undefined, amount: 999,
+  currency: 'USD', merchant: '7-11', paymentMethod: '信用卡', timestamp: 1735722001,
+  tags: 'y  b', note: 'old', version: 1, lastSyncError: 'discard',
+});
+let root;
+const update = vi.fn(async () => true);
+const close = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+async function open(before) {
+  await act(async () => root.render(<AddTransactionModal editingTransaction={live} reportBefore={before}
+    initialDate={new Date()} suggestions={{ merchants: [], names: [], tags: [] }}
+    onClose={close} onUpdate={update} />));
+}
+const button = field => document.querySelector('[aria-label="套用 Before 的' + field + '"]');
+const click = async element => act(async () => element.click());
+const save = () => click(document.querySelector('svg.lucide-check').closest('button'));
+
+test('one choice preserves all unrelated values including seconds and raw tags', async () => {
+  await open(old);
+  expect(button('名稱')).toBeNull();
+  expect(document.body.textContent).toContain('Latest');
+  await click(button('幣別'));
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update).toHaveBeenCalledTimes(1);
+  const { version, ...current } = live;
+  expect(update.mock.calls[0][0]).toMatchObject({ ...current, currency: 'USD' });
+  expect(update.mock.calls[0][0]).not.toHaveProperty('version');
+});
+
+test('related classification, amount, payment, tags and seconds apply together only on save', async () => {
+  await open(old);
+  for (const field of ['收支與類別','金額','付款方式','Tag','日期時間']) await click(button(field));
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update.mock.calls[0][0]).toMatchObject({
+    id: live.id, merchant: live.merchant, amount: 999, currency: 'JPY', type: '收入',
+    categoryId: 'salary', subCategoryId: undefined, paymentMethod: '信用卡', tags: 'y  b', timestamp: old.timestamp,
+  });
+  expect(update.mock.calls[0][0]).not.toHaveProperty('lastSyncError');
+});
+
+test('disabled or unknown options are not offered, cancel discards the draft', async () => {
+  await open({ ...old, currency: 'TWD', paymentMethod: 'unknown', subCategoryId: 'other_food' });
+  for (const field of ['收支與類別','付款方式','幣別']) expect(button(field)).toBeNull();
+  await click(button('商家'));
+  await click(document.querySelector('svg.lucide-x').closest('button'));
+  expect(close).toHaveBeenCalledOnce();
+  expect(update).not.toHaveBeenCalled();
+});
+test.each([undefined, { ...old, id: 'wrong' }])('ordinary editor without a matching snapshot (%#)', async before => {
+  await open(before);
+  expect(document.body.textContent).not.toContain('Before');
+});
+
+test('after applying the complete tag set, a chip can be removed before saving', async () => {
+  await open(old);
+  await click(button('Tag'));
+  await click(Array.from(document.querySelectorAll('span')).find(s => s.textContent === '#y').querySelector('button'));
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update.mock.calls[0][0].tags).toBe('b');
+});

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CozyPocketDB, db } from '../db';
-import { saveRevision, deleteRevision, changes, canRestore } from '../services/transactionRevision';
+import { saveRevision, deleteRevision, changes, canRestore, reportBefore } from '../services/transactionRevision';
 import { syncCreateItems } from '../services/cloudSyncService';
 
 const before = {
@@ -89,4 +89,22 @@ test('same minute differences retain seconds in both directions', () => {
   const b = { ...before, timestamp: 1735722019 };
   expect(changes(a, b)[0].before).toMatch(/:01$/);
   expect(changes(b, a)[0].before).toMatch(/:19$/);
+});
+
+test('report edits and deletes reject a new device generation even with identical credentials', async () => {
+  const config = { apiUrl: '', token: '' };
+  await db.settings.put({ key: 'syncConfigGeneration', value: 'other-tab' });
+  await expect(saveRevision(after, { ...after, merchant: before.merchant }, config)).rejects.toThrow(/同步設定/);
+  await expect(deleteRevision(after, config)).rejects.toThrow(/同步設定/);
+  expect(await db.transactions.get(after.id)).toEqual(after);
+});
+
+test('only valid paired history for this ID can supply draft choices', () => {
+  for (const patch of [{ before: undefined }, { before: { ...before, timestamp: NaN } },
+    { before: { ...before, id: 'another' } }, { after: undefined }, { action: 'failed' }]) {
+    expect(reportBefore({ ...entry, ...patch })).toBeUndefined();
+  }
+  const pushed = { ...entry, action: 'pushedLocalUpdateToCloud', reason: 'local_newer_version' };
+  expect(reportBefore(pushed)).toEqual(before);
+  expect(canRestore(pushed)).toBe(false);
 });

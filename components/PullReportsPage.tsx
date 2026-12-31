@@ -1,5 +1,5 @@
 import { isPullReport } from '../services/pullReportValidationService';
-import { canRestore, changedFields, changes, matchesRevision } from '../services/transactionRevision';
+import { reportBefore, canRestore, changedFields, changes, matchesRevision } from '../services/transactionRevision';
 import { confirmAction } from '../services/dialogService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
@@ -11,7 +11,7 @@ interface PullReportsPageProps {
   reports: PullReport[];
   transactions: Transaction[];
   paymentMethodDisplayMode?: PaymentMethodDisplayMode;
-  onEdit: (id: string) => Promise<void>;
+  onEdit: (id: string, before?: Transaction) => Promise<void>;
   onRestore: (entry: PullReportEntry, confirm: () => Promise<boolean>) => Promise<void>;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
@@ -181,7 +181,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
   ) => {
     const editable = label !== 'Before' && entry.action !== 'failed' &&
       tx.id === entry.transactionId && currentById.has(entry.transactionId);
-    const edit = editable ? () => void onEdit(entry.transactionId) : undefined;
+    const edit = editable ? () => void onEdit(entry.transactionId, reportBefore(entry)) : undefined;
     return (
       <div className="min-w-0">
         {label && <p className="mb-2 px-1 text-xs font-bold text-slate-400">{label}</p>}
@@ -363,7 +363,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                 還原交易
                               </button>
                             ) : (
-                              <p className="text-xs text-amber-200" role="status">
+                              <p className="flex min-h-11 items-center text-xs text-amber-200" role="status">
                                 本機交易已變更或刪除，無法還原
                               </p>
                             ))}

@@ -48,7 +48,7 @@ test('Before is read-only and After requests the live ID, even after a later edi
   rows()[0].click();
   expect(onEdit).not.toHaveBeenCalled();
   rows()[1].click();
-  expect(onEdit.mock.calls).toEqual([['demo']]);
+  expect(onEdit.mock.calls).toEqual([['demo', before]]);
   expect(onRestore).not.toHaveBeenCalled();
   expect(document.body.textContent).toContain('無法還原');
 });
@@ -60,7 +60,7 @@ test.each([
 ])('direct activation of current rows in %s', async (category, entry) => {
   await open({ transactionId: 'demo', ...entry }, [after], category);
   editable().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  expect(onEdit.mock.calls).toEqual([['demo']]);
+  expect(onEdit.mock.calls).toEqual([['demo', undefined]]);
 });
 
 test.each([
