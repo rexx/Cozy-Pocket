@@ -16,7 +16,7 @@
 ## 已開 PR（待整合／審查／驗收）
 
 - 🔴 [#11 非首頁頁面與交易表單 Lazy Loading](https://github.com/rexx/Cozy-Pocket/pull/11)：已整合 0eb1014 並重測首屏及預快取，待實體 iPhone PWA 離線啟動和更新驗收。（計劃：[lazy-load-non-home-pages.md](docs/todo-references/lazy-load-non-home-pages.md)、[pwa-precache-lazy-chunks.md](docs/todo-references/pwa-precache-lazy-chunks.md)、[lazy-load-fallback-prefetch.md](docs/todo-references/lazy-load-fallback-prefetch.md)）
-- 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。待整合最新 main；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
+- 🟡 [#16 共用偏好與設定頁草稿](https://github.com/rexx/Cozy-Pocket/pull/16)：處理 `App.tsx` 與 `SettingsPage` 的共用資料來源、抽離設定資料 state 與 handler，並保護載入及儲存失敗。[設定資料 Hook](docs/todo-references/use-settings-data.md) 與[共用偏好](docs/todo-references/shared-preferences.md) 待驗收；Section 進一步獨立管理持久化設定的設計，在此 PR 收尾後再評估，避免重複拆解。（線索：[settings-page-decomposition.md](docs/completed-references/settings-page-decomposition.md)）
 - 🟡 [#23 Tag 詳情與最近交易](https://github.com/rexx/Cozy-Pocket/pull/23)：已整合 #18，待複審及驗收。整合前的 Preview 未包含本次更新。（計劃：[tag-detail-page.md](docs/todo-references/tag-detail-page.md)）
 - 🟡 [#24 週期交易管理、逐期確認／略過與規則同步](https://github.com/rexx/Cozy-Pocket/pull/24)：保留單一執行裝置與安全交接；最新修正 CI 通過，待獨立複審、測試 Sheet 與 iPhone 驗收。正式 GAS 尚未更新。
 

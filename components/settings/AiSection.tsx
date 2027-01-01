@@ -14,6 +14,7 @@ interface AiSectionProps {
   hasGeminiApiKey: boolean;
   isOffline: boolean;
   onGeminiApiKeyInputChange: (value: string) => void;
+  onNotify: (message: string) => void;
   onSaveGeminiApiKey: () => Promise<void>;
 }
 
@@ -22,7 +23,7 @@ const AiSection: React.FC<AiSectionProps> = ({
   hasGeminiApiKey,
   isOffline,
   onGeminiApiKeyInputChange,
-  onSaveGeminiApiKey,
+  onNotify, onSaveGeminiApiKey,
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
 
@@ -34,6 +35,7 @@ const AiSection: React.FC<AiSectionProps> = ({
   const handleSaveGeminiApiKey = async () => {
     try {
       await onSaveGeminiApiKey();
+      onNotify(geminiApiKeyInput.trim() ? 'AI 設定已儲存' : 'AI 設定已清除');
       setStatus(idleStatus);
     } catch (err: any) {
       setStatus({ type: 'error', message: `AI 設定儲存失敗: ${err.message}` });

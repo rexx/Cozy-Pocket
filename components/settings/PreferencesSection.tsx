@@ -2,6 +2,7 @@ import React from 'react';
 import { CreditCard, Eye, EyeOff, Type, type LucideIcon } from 'lucide-react';
 import { getCurrencyDisplay, SUPPORTED_CURRENCIES } from '../../constants';
 import { type PaymentMethodDisplayMode } from '../../types';
+import { selectDefaultCurrency, setCurrencyEnabled, writePreferences, type AppPreferences } from '../../services/appPreferences';
 import SettingsSection, {
   sectionLabelClassName,
   sectionPanelClassName,
@@ -9,16 +10,9 @@ import SettingsSection, {
 } from './SettingsSection';
 
 interface PreferencesSectionProps {
-  defaultCurrency: string;
-  enabledCurrencies: string[];
-  paymentMethodDisplayMode: PaymentMethodDisplayMode;
-  homeNavArrowsVisible: boolean;
-  errorBannerVisible: boolean;
-  onDefaultCurrencyChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
-  onEnabledCurrencyToggle: (currency: string) => void;
-  onPaymentMethodDisplayModeChange: (mode: PaymentMethodDisplayMode) => void;
-  onHomeNavArrowsVisibleChange: (visible: boolean) => void;
-  onErrorBannerVisibleChange: (visible: boolean) => void;
+  preferences: AppPreferences;
+  onPreferencesChange: (changes: Partial<AppPreferences>) => void;
+  onSaveError: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -42,27 +36,29 @@ const SHOW_HIDE_OPTIONS: Array<{
 ];
 
 const PreferencesSection: React.FC<PreferencesSectionProps> = ({
-  defaultCurrency,
-  enabledCurrencies,
-  paymentMethodDisplayMode,
-  homeNavArrowsVisible,
-  errorBannerVisible,
-  onDefaultCurrencyChange,
-  onEnabledCurrencyToggle,
-  onPaymentMethodDisplayModeChange,
-  onHomeNavArrowsVisibleChange,
-  onErrorBannerVisibleChange,
-  onNotify,
+  preferences, onPreferencesChange, onNotify, onSaveError,
 }) => {
+  const { defaultCurrency, enabledCurrencies, paymentMethodDisplayMode, homeNavArrowsVisible, errorBannerVisible } = preferences;
+  const save = async (changes: Partial<AppPreferences>) => {
+    onPreferencesChange(changes);
+    try {
+      await writePreferences(changes);
+    } catch {
+      onSaveError();
+      onNotify('偏好設定儲存失敗，請重試');
+    }
+  };
   const getCurrencyOptionLabel = (currency: string) => `${currency} (${getCurrencyDisplay(currency)})`;
 
-  const handleEnabledCurrencyToggle = (currency: string) => {
-    const isEnabled = enabledCurrencies.includes(currency);
-    if (isEnabled && enabledCurrencies.length === 1) {
-      onNotify('至少要保留一個可用幣別');
-      return;
+  const saveCurrency = async (update: ReturnType<typeof setCurrencyEnabled>, blockedMessage: string) => {
+    try {
+      const { blocked, ...currencies } = await update;
+      onPreferencesChange(currencies);
+      if (blocked) onNotify(blockedMessage);
+    } catch {
+      onSaveError();
+      onNotify('偏好設定儲存失敗，請重試');
     }
-    onEnabledCurrencyToggle(currency);
   };
 
   return (
@@ -81,7 +77,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                 <button
                   key={option.value}
                   type="button"
-                  onClick={() => onPaymentMethodDisplayModeChange(option.value)}
+                  onClick={() => void save({ paymentMethodDisplayMode: option.value })}
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
@@ -112,7 +108,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                 <button
                   key={String(option.value)}
                   type="button"
-                  onClick={() => onHomeNavArrowsVisibleChange(option.value)}
+                  onClick={() => void save({ homeNavArrowsVisible: option.value })}
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
@@ -143,7 +139,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                 <button
                   key={String(option.value)}
                   type="button"
-                  onClick={() => onErrorBannerVisibleChange(option.value)}
+                  onClick={() => void save({ errorBannerVisible: option.value })}
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
@@ -169,7 +165,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
             </div>
             <select
               value={defaultCurrency}
-              onChange={onDefaultCurrencyChange}
+              onChange={e => void saveCurrency(selectDefaultCurrency(e.target.value), "此幣別已停用，已更新可用幣別清單")}
               className={`${sectionSelectClassName} w-full sm:min-w-[11rem] sm:w-auto`}
             >
               {enabledCurrencies.map((currency) => (
@@ -195,7 +191,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => handleEnabledCurrencyToggle(currency)}
+                    onChange={event => void saveCurrency(setCurrencyEnabled(currency, event.target.checked), "至少要保留一個可用幣別")}
                     className="h-4 w-4 accent-cyan-400"
                   />
                   <span>{getCurrencyOptionLabel(currency)}</span>

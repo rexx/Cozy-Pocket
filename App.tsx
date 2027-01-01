@@ -12,8 +12,9 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
-import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
+import { CalendarViewMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
+import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount } from './constants';
+import { initialPreferences, initializePreferences, readPreferences } from './services/appPreferences';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
 import { buildMerchantRenamePreview, getMerchantUsageSummaries, getTransactionsByMerchant, type MerchantRenamePreview } from './services/merchantService';
@@ -24,15 +25,9 @@ import { getMonthTransactions, getStatsByCurrency } from './services/statsServic
 import { buildTagReplacementPreview, getTagUsageSummaries, getTransactionsByTag, type TagReplacementPreview, splitTags } from './services/tagService';
 import { formatReadableDateTime, toEpochMillis, toEpochSeconds } from './time';
 import {
-  PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY,
-  HOME_NAV_ARROWS_VISIBLE_SETTING_KEY,
-  ERROR_BANNER_VISIBLE_SETTING_KEY,
   HOME_CALENDAR_VIEW_MODE_SETTING_KEY,
   STATS_EXCLUDED_SUBCATEGORY_KEYS_SETTING_KEY,
   DEFAULT_HOME_CALENDAR_VIEW_MODE,
-  getPaymentMethodDisplayMode,
-  getHomeNavArrowsVisible,
-  getErrorBannerVisible,
   getHomeCalendarViewMode,
   parseExcludedSubCategoryKeys,
   migrateLegacyLocalStoragePreferences,
@@ -167,10 +162,8 @@ const App: React.FC = () => {
     editingTransactionSyncInfo, clearEditingTransaction,
   } = useTransactionModal(transactions);
   const [capturedErrors, setCapturedErrors] = useState<string[]>([]);
-  const [defaultCurrency, setDefaultCurrency] = useState('TWD');
-  const [paymentMethodDisplayMode, setPaymentMethodDisplayMode] = useState<PaymentMethodDisplayMode>('text');
-  const [homeNavArrowsVisible, setHomeNavArrowsVisible] = useState(true);
-  const [errorBannerVisible, setErrorBannerVisible] = useState(false);
+  const [preferences, setPreferences] = useState(initialPreferences);
+  const { defaultCurrency, paymentMethodDisplayMode, homeNavArrowsVisible, errorBannerVisible } = preferences;
   const [syncProgressUI, setSyncProgressUI] = useState<{
     visible: boolean;
     label: string;
@@ -233,26 +226,8 @@ const App: React.FC = () => {
       ]);
       setTransactions(allTransactions);
       setPullReports(allPullReports);
-      const [
-        defaultCurrencySetting,
-        enabledCurrenciesSetting,
-        paymentMethodDisplayModeSetting,
-        homeNavArrowsVisibleSetting,
-        errorBannerVisibleSetting,
-        credentials,
-      ] = await Promise.all([
-        db.settings.get('defaultCurrency'),
-        db.settings.get('enabledCurrencies'),
-        db.settings.get(PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY),
-        db.settings.get(HOME_NAV_ARROWS_VISIBLE_SETTING_KEY),
-        db.settings.get(ERROR_BANNER_VISIBLE_SETTING_KEY),
-        readCredentials(),
-      ]);
-      const enabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
-      setDefaultCurrency(getPreferredCurrency(defaultCurrencySetting?.value, enabledCurrencies));
-      setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
-      setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
-      setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
+      const [snapshot, credentials] = await Promise.all([readPreferences(), readCredentials()]);
+      setPreferences(snapshot);
       setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean(credentials.apiUrl && credentials.token));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
@@ -360,20 +335,8 @@ const App: React.FC = () => {
           }
         }
         await migrateLegacyLocalStoragePreferences();
-        const [
-          defaultCurrencySetting,
-          enabledCurrenciesSetting,
-          paymentMethodDisplayModeSetting,
-          homeNavArrowsVisibleSetting,
-          errorBannerVisibleSetting,
-          calendarViewModeSetting,
-          excludedSubCategoryKeysSetting,
-        ] = await Promise.all([
-          db.settings.get('defaultCurrency'),
-          db.settings.get('enabledCurrencies'),
-          db.settings.get(PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY),
-          db.settings.get(HOME_NAV_ARROWS_VISIBLE_SETTING_KEY),
-          db.settings.get(ERROR_BANNER_VISIBLE_SETTING_KEY),
+        await initializePreferences();
+        const [calendarViewModeSetting, excludedSubCategoryKeysSetting] = await Promise.all([
           db.settings.get(HOME_CALENDAR_VIEW_MODE_SETTING_KEY),
           db.settings.get(STATS_EXCLUDED_SUBCATEGORY_KEYS_SETTING_KEY),
         ]);
@@ -382,18 +345,6 @@ const App: React.FC = () => {
         // pending write and bounce the UI back to the previous value.
         setCalendarViewMode(getHomeCalendarViewMode(calendarViewModeSetting?.value));
         setExcludedSubCategoryKeys(parseExcludedSubCategoryKeys(excludedSubCategoryKeysSetting?.value));
-        const enabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
-        const safeDefaultCurrency = getPreferredCurrency(defaultCurrencySetting?.value, enabledCurrencies);
-        const safePaymentMethodDisplayMode = getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value);
-        const safeHomeNavArrowsVisible = getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value);
-        const safeErrorBannerVisible = getErrorBannerVisible(errorBannerVisibleSetting?.value);
-        await db.settings.bulkPut([
-          { key: 'enabledCurrencies', value: enabledCurrencies },
-          { key: 'defaultCurrency', value: safeDefaultCurrency },
-          { key: PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY, value: safePaymentMethodDisplayMode },
-          { key: HOME_NAV_ARROWS_VISIBLE_SETTING_KEY, value: safeHomeNavArrowsVisible },
-          { key: ERROR_BANNER_VISIBLE_SETTING_KEY, value: safeErrorBannerVisible }
-        ]);
         await refreshData();
       } catch (err: any) {
         setCapturedErrors(prev => [...prev, `DB Init Error: ${err.message}`]);
@@ -968,12 +919,8 @@ const App: React.FC = () => {
             pullYearOptions={pullYearOptions}
             onNotify={showToast}
             isOffline={isOfflineMode}
-            paymentMethodDisplayMode={paymentMethodDisplayMode}
-            onPaymentMethodDisplayModeChange={setPaymentMethodDisplayMode}
-            homeNavArrowsVisible={homeNavArrowsVisible}
-            onHomeNavArrowsVisibleChange={setHomeNavArrowsVisible}
-            errorBannerVisible={errorBannerVisible}
-            onErrorBannerVisibleChange={setErrorBannerVisible}
+            preferences={preferences}
+            onPreferencesChange={changes => setPreferences(current => ({ ...current, ...changes }))}
             tagSummaries={tagUsageSummaries}
             merchantTransactionsSource={transactions}
             merchantSummaries={merchantUsageSummaries}
