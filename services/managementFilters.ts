@@ -6,10 +6,10 @@ import { getMerchantUsageSummaries } from './merchantService';
 
 const categoryIds = new Set(CATEGORIES.map(category => category.id));
 
-export const getCategoryMerchants = (transactions: readonly Transaction[], categoryId: string) =>
-  getMerchantUsageSummaries(transactions.filter(tx => categoryId === 'uncategorized'
-    ? !categoryIds.has(tx.categoryId)
-    : tx.categoryId === categoryId));
+export const getCategoryMerchants = (transactions: readonly Transaction[], selected: ReadonlySet<string>) =>
+  getMerchantUsageSummaries(transactions.filter(tx =>
+    !selected.size || selected.has(categoryIds.has(tx.categoryId) ? tx.categoryId : 'uncategorized')
+  ));
 
 export const matchesListSearch = (name: string, query: string | null) =>
   !query || name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
