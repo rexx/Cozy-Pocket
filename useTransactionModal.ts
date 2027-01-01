@@ -1,12 +1,17 @@
+import type { ReportHistory } from './services/transactionRevision';
+import type { Credentials } from './services/syncCredentialsService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Transaction } from './types';
 import type { TransactionSyncInfo } from './components/AddTransactionModal';
 import { formatReadableDateTime, toEpochSeconds } from './time';
 
+type ReportContext = { history?: ReportHistory; config: Credentials };
+
 export function useTransactionModal(transactions: Transaction[]) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalInstanceKey, setModalInstanceKey] = useState(0);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [edit, setEdit] = useState<{ tx: Transaction; report?: ReportContext } | null>(null);
+  const editingTransaction = edit?.tx ?? null;
   const [prefilledTransaction, setPrefilledTransaction] = useState<Omit<Transaction, 'id'> | null>(null);
   const duplicateReopenTimerRef = useRef<number | null>(null);
   useEffect(() => () => {
@@ -15,17 +20,17 @@ export function useTransactionModal(transactions: Transaction[]) {
 
   const closeTransactionModal = useCallback(() => {
     setIsModalOpen(false);
-    setEditingTransaction(null);
+    setEdit(null);
     setPrefilledTransaction(null);
   }, []);
 
-  const handleEditItem = (tx: Transaction) => {
+  const handleEditItem = (tx: Transaction, report?: ReportContext) => {
     if (duplicateReopenTimerRef.current !== null) {
       window.clearTimeout(duplicateReopenTimerRef.current);
       duplicateReopenTimerRef.current = null;
     }
     setPrefilledTransaction(null);
-    setEditingTransaction(tx);
+    setEdit({ tx, report });
     setModalInstanceKey((prev) => prev + 1);
     setIsModalOpen(true);
   };
@@ -36,7 +41,7 @@ export function useTransactionModal(transactions: Transaction[]) {
       window.clearTimeout(duplicateReopenTimerRef.current);
     }
     setIsModalOpen(false);
-    setEditingTransaction(null);
+    setEdit(null);
     setPrefilledTransaction(null);
     duplicateReopenTimerRef.current = window.setTimeout(() => {
       setPrefilledTransaction({
@@ -64,7 +69,7 @@ export function useTransactionModal(transactions: Transaction[]) {
       window.clearTimeout(duplicateReopenTimerRef.current);
       duplicateReopenTimerRef.current = null;
     }
-    setEditingTransaction(null);
+    setEdit(null);
     setPrefilledTransaction(null);
     setModalInstanceKey((prev) => prev + 1);
     setIsModalOpen(true);
@@ -91,9 +96,9 @@ export function useTransactionModal(transactions: Transaction[]) {
     };
   }, [editingTransaction, transactions]);
 
-  const clearEditingTransaction = useCallback(() => setEditingTransaction(null), []);
+  const clearEditingTransaction = useCallback(() => setEdit(null), []);
   return {
-    isModalOpen, modalInstanceKey, editingTransaction, prefilledTransaction,
+    isModalOpen, modalInstanceKey, editingTransaction, reportContext: edit?.report, prefilledTransaction,
     closeTransactionModal, handleEditItem, handleDuplicateItem, openNewTransactionModal,
     editingTransactionSyncInfo, clearEditingTransaction,
   };

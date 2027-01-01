@@ -1,7 +1,7 @@
-
+import HistoryValue, { singleLine } from './HistoryValue';
 import React from 'react';
 import { PaymentMethodDisplayMode, Transaction } from '../types';
-import { CATEGORIES, formatCurrencyAmount } from '../constants';
+import { CATEGORIES, formatCurrencyAmount, getCurrencyDisplay } from '../constants';
 import { MoreHorizontal } from 'lucide-react';
 import { format } from 'date-fns';
 import { toEpochMillis } from '../time';
@@ -9,12 +9,16 @@ import { categoryIconMap } from './categoryIcons';
 import { getPaymentMethodIcon } from './paymentMethodIcons';
 
 /** `compact` trades the visible year and time for title width; the full value moves to title / aria-label. */
-type DateTimeDisplayMode = 'full' | 'compact' | 'report';
+type DateTimeDisplayMode = 'full' | 'compact';
 
 interface TransactionItemProps {
   transaction: Transaction;
   onClick?: (transaction: Transaction) => void;
   showDateTime?: boolean;
+  wrapContent?: boolean;
+  actionLabel?: string;
+  highlights?: Partial<Record<keyof Transaction, string>>;
+  otherTags?: string;
   dateTimeDisplayMode?: DateTimeDisplayMode;
   paymentMethodDisplayMode?: PaymentMethodDisplayMode;
   shouldSuppressClick?: () => boolean;
@@ -43,6 +47,10 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
   transaction,
   onClick,
   showDateTime = false,
+  wrapContent = false,
+  actionLabel,
+  highlights,
+  otherTags,
   dateTimeDisplayMode = 'full',
   paymentMethodDisplayMode = 'text',
   shouldSuppressClick,
@@ -54,33 +62,63 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
   const iconName = (!isIncome && subCategory) ? subCategory.icon : category.icon;
   const IconComp = categoryIconMap[iconName] || MoreHorizontal;
 
-  let title = '';
-  if (transaction.name) {
-    title = transaction.name;
-  } else if (transaction.merchant) {
-    title = transaction.merchant;
-  } else if (subCategory) {
-    title = subCategory.name;
-  } else {
-    title = category.name;
-  }
+  const highlight = (key: keyof Transaction, value: string, showLabel = false) => {
+    const label = highlights?.[key];
+    const text = wrapContent ? singleLine(value) : value;
+    const content = !label ? text : (
+      <mark title={label} className="rounded bg-amber-300/15 text-amber-200 underline decoration-dotted underline-offset-2 box-decoration-clone">
+        {(showLabel || !value) && <span>{label}：</span>}
+        {text || '未填'}
+      </mark>
+    );
+    return wrapContent && ['name', 'merchant', 'note', 'tags', 'paymentMethod'].includes(key)
+      ? <HistoryValue>{content}</HistoryValue> : content;
+  };
 
-  const subtitleParts: string[] = [];
-  if (transaction.name && title !== transaction.name) subtitleParts.push(transaction.name);
-  if (transaction.merchant && title !== transaction.merchant) subtitleParts.push(transaction.merchant);
-  if (subCategory && title !== subCategory.name) subtitleParts.push(subCategory.name);
-  else if (!subCategory && title !== category.name) subtitleParts.push(category.name);
-  if (transaction.note) subtitleParts.push(transaction.note);
+  const titleKey = transaction.name ? 'name' : transaction.merchant ? 'merchant'
+    : subCategory ? 'subCategoryId' : 'categoryId';
+  const categoryName = highlights?.categoryId && category.id !== transaction.categoryId
+    ? transaction.categoryId : category.name;
+  const title = transaction.name || transaction.merchant || subCategory?.name || categoryName;
+  const subtitleParts: React.ReactNode[] = [];
+  const addDetail = (key: keyof Transaction, value: string, showLabel = false) => {
+    if (!value && !highlights?.[key]) return;
+    subtitleParts.push(highlight(key, value, showLabel));
+  };
+  if (highlights?.name && !transaction.name) addDetail('name', '');
+  if (titleKey !== 'merchant' && (title !== transaction.merchant || highlights?.merchant)) {
+    addDetail('merchant', transaction.merchant || '', true);
+  }
+  if (highlights?.categoryId && titleKey !== 'categoryId') {
+    addDetail('categoryId', categoryName, true);
+  }
+  if (subCategory && titleKey !== 'subCategoryId' && (title !== subCategory.name || highlights?.subCategoryId)) {
+    addDetail('subCategoryId', subCategory.name, true);
+  } else if (!subCategory) {
+    if (highlights?.subCategoryId) addDetail('subCategoryId', transaction.subCategoryId || '', true);
+    if (!highlights?.categoryId && title !== category.name) addDetail('categoryId', category.name);
+  }
+  if (highlights?.type) addDetail('type', transaction.type, true);
+  addDetail('note', transaction.note || '', true);
 
   const tags = transaction.tags
     ? transaction.tags.split(/\s+/).filter(t => t.length > 0)
     : [];
 
+  const comparedTags = highlights?.tags && otherTags ? new Set(otherTags.split(/\s+/)) : undefined;
   const displayAmount = isIncome ? transaction.amount : -transaction.amount;
-  const formattedAmount = `${displayAmount < 0 ? '-' : ''}${formatCurrencyAmount(displayAmount, transaction.currency)}`;
+  const sign = displayAmount < 0 ? '-' : '';
+  const formattedAmount = sign + formatCurrencyAmount(displayAmount, transaction.currency);
+  const amount = highlights?.amount || highlights?.currency ? (
+    <>
+      {sign}{highlights.currency ? highlight('currency', transaction.currency) : getCurrencyDisplay(transaction.currency)}
+      {highlight('amount', Math.abs(displayAmount).toLocaleString(undefined, { maximumSignificantDigits: 17 }))}
+    </>
+  ) : formattedAmount;
 
   const transactionDate = new Date(toEpochMillis(transaction.timestamp));
-  const fullDateTime = format(transactionDate, 'yyyy-MM-dd HH:mm');
+  const includeSeconds = wrapContent && (highlights?.timestamp || transactionDate.getSeconds() !== 0);
+  const fullDateTime = format(transactionDate, includeSeconds ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd HH:mm');
   const isCompactDate = showDateTime && dateTimeDisplayMode === 'compact';
   const formattedTime = isCompactDate
     ? format(transactionDate, 'MM-dd')
@@ -92,37 +130,19 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
     : null;
   const PaymentMethodIcon = paymentMethodIcon;
 
-  if (dateTimeDisplayMode === 'report') {
-    return (
-      <div className="space-y-2 p-4 [overflow-wrap:anywhere]">
-        <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl shadow-lg"
-            style={{ backgroundColor: category.color }}>
-            <IconComp size={20} color="white" strokeWidth={2.5} />
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-bold leading-tight text-gray-100">{title}</h3>
-            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-300">{subtitleParts.join(' · ')}</p>
-          </div>
-        </div>
-        <p className={`text-lg font-black tabular-nums ${isIncome ? 'text-rose-400' : 'text-emerald-400'}`}>
-          {formattedAmount}
-        </p>
-        <div className="flex flex-wrap gap-2 text-xs text-slate-300">
-          <span>{transaction.currency}</span>
-          <span>{transaction.paymentMethod}</span>
-          {tags.map((tag, index) => <span key={index} className="text-cyan-200">#{tag}</span>)}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/5 pt-2 text-xs tabular-nums text-slate-400">
-          <span aria-label={syncStatusUi.title} className={`size-1.5 rounded-full ${syncStatusUi.dotClassName}`} />
-          {format(transactionDate, 'yyyy-MM-dd HH:mm:ss')}
-        </div>
-      </div>
-    );
-  }
+  const textFit = wrapContent ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'truncate';
 
   return (
-    <div 
+    <div
+      role={actionLabel && onClick ? 'button' : undefined}
+      aria-label={onClick ? actionLabel : undefined}
+      tabIndex={actionLabel && onClick ? 0 : undefined}
+      onKeyDown={actionLabel && onClick ? event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          event.currentTarget.click();
+        }
+      } : undefined}
       onClick={() => {
         if (shouldSuppressClick?.()) return;
         onClick?.(transaction);
@@ -139,11 +159,11 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
       </div>
       
       <div className="flex-1 min-w-0">
-        <div className="flex justify-between items-center mb-0.5">
-          <h3 className="min-w-0 text-gray-100 font-bold truncate text-base tracking-tight leading-tight">
-            {title}
+        <div className={`flex justify-between items-center mb-0.5 ${wrapContent ? 'flex-wrap gap-x-4' : ''}`}>
+          <h3 className={`min-w-0 text-gray-100 font-bold text-base tracking-tight leading-tight ${textFit}`}>
+            {highlight(titleKey, title, titleKey !== 'name')}
           </h3>
-          <div className="flex items-center gap-1.5 flex-shrink-0 ml-4">
+          <div className={`flex items-center gap-1.5 flex-shrink-0 ${wrapContent ? 'ml-auto' : 'ml-4'}`}>
             <span
               title={syncStatusUi.title}
               aria-label={syncStatusUi.title}
@@ -154,17 +174,19 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
               aria-label={isCompactDate ? fullDateTime : undefined}
               className="text-[10px] text-gray-600 font-bold tabular-nums whitespace-nowrap"
             >
-              {formattedTime}
+              {highlight('timestamp', formattedTime)}
             </span>
           </div>
         </div>
         
-        <div className="flex justify-between items-center">
-          <p className="min-w-0 text-gray-500 text-xs truncate font-medium">
-            {subtitleParts.join(' · ')}
+        <div className={`flex justify-between items-center ${wrapContent ? 'flex-wrap gap-x-4' : ''}`}>
+          <p className={`min-w-0 text-gray-500 text-xs font-medium ${textFit} ${wrapContent ? 'flex-auto' : ''}`}>
+            {subtitleParts.map((part, index) => (
+              <React.Fragment key={index}>{index > 0 && ' · '}{part}</React.Fragment>
+            ))}
           </p>
-          <div className="flex items-center gap-2 flex-shrink-0 ml-4">
-            {PaymentMethodIcon ? (
+          <div className={`flex items-center gap-2 flex-shrink-0 ${wrapContent ? 'ml-auto max-w-full flex-wrap justify-end [overflow-wrap:anywhere]' : 'ml-4'}`}>
+            {PaymentMethodIcon && !highlights?.paymentMethod ? (
               <span
                 title={transaction.paymentMethod}
                 aria-label={transaction.paymentMethod}
@@ -174,26 +196,24 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
               </span>
             ) : (
               <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-500 font-black uppercase tracking-widest border border-white/5">
-                {transaction.paymentMethod}
+                {highlight('paymentMethod', transaction.paymentMethod)}
               </span>
             )}
             <span className={`font-black text-lg tabular-nums ${isIncome ? 'text-rose-400' : 'text-emerald-400'}`}>
-              {formattedAmount}
+              {amount}
             </span>
           </div>
         </div>
 
-        {/* Tags get a dedicated wrapping row so every chip stays readable even in
-            narrow containers; per-chip truncate only guards a single tag wider
-            than the whole row. */}
-        {tags.length > 0 && (
+        {(tags.length > 0 || highlights?.tags) && (
           <div className="mt-1.5 flex flex-wrap gap-1">
+            {!tags.length && <span className="text-[10px] font-bold">{highlight('tags', '')}</span>}
             {tags.map((tag, index) => (
               <span
                 key={`${tag}-${index}`}
-                className="max-w-full truncate text-[10px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 font-bold border border-white/5"
+                className={`max-w-full text-[10px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 font-bold border border-white/5 ${textFit}`}
               >
-                #{tag}
+                {comparedTags?.has(tag) ? <HistoryValue>#{tag}</HistoryValue> : highlight('tags', '#' + tag)}
               </span>
             ))}
           </div>

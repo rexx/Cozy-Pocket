@@ -1,6 +1,6 @@
 import { readCredentials, SyncConfigChanged, type Credentials } from './services/syncCredentialsService';
 
-import { saveRevision, canRestore, deleteRevision } from './services/transactionRevision';
+import { saveRevision, type ReportHistory, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -12,7 +12,7 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, PullReportEntry, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
+import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
@@ -162,7 +162,7 @@ const App: React.FC = () => {
   const [focusedPullReportId, setFocusedPullReportId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const {
-    isModalOpen, modalInstanceKey, editingTransaction, prefilledTransaction,
+    isModalOpen, modalInstanceKey, editingTransaction, reportContext, prefilledTransaction,
     closeTransactionModal, handleEditItem, handleDuplicateItem, openNewTransactionModal,
     editingTransactionSyncInfo, clearEditingTransaction,
   } = useTransactionModal(transactions);
@@ -661,25 +661,23 @@ const App: React.FC = () => {
     return false;
   };
 
-  const commitRevision = async (expected: Transaction, source: Transaction, restoreConfig?: Credentials) => {
+  const commitRevision = async (expected: Transaction, source: Transaction, expectedConfig?: Credentials) => {
     try {
-      const merged = await saveRevision(expected, source, restoreConfig);
+      const merged = await saveRevision(expected, source, expectedConfig);
       if (!merged) {
         showToast('交易已變更或已刪除，請先檢查最新交易');
         return false;
       }
       setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
-      if (!restoreConfig) {
-        selectTransactionDate(merged);
-        clearEditingTransaction();
-      }
-      showToast(restoreConfig ? '已還原交易' : '已儲存修改');
+      selectTransactionDate(merged);
+      clearEditingTransaction();
+      showToast('已儲存修改');
 
       void (async () => {
         if (isOffline()) {
           return;
         }
-        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress, restoreConfig));
+        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress, expectedConfig));
         const failed = results.find(r => r.id === merged.id && r.status === 'error');
         if (failed) {
           setCapturedErrors(prev => [...prev, `Sync Error [${merged.id}]: ${failed.message || 'Update sync failed'}`]);
@@ -695,32 +693,23 @@ const App: React.FC = () => {
   };
 
   const updateTransaction = (updated: Transaction) =>
-    editingTransaction ? commitRevision(editingTransaction, updated) : Promise.resolve(false);
+    editingTransaction ? commitRevision(editingTransaction, updated, reportContext?.config) : Promise.resolve(false);
 
-  const editReportTransaction = async (id: string) => {
+  const editReportTransaction = async (id: string, history?: ReportHistory) => {
     try {
-      const latest = await db.transactions.get(id);
-      if (latest) handleEditItem(latest);
+      const [latest, config] = await db.transaction('r', db.transactions, db.settings,
+        () => Promise.all([db.transactions.get(id), readCredentials()]));
+      if (latest) handleEditItem(latest, { history, config });
       else showToast('本機已無這筆交易');
     } catch {
       showToast('無法讀取本機交易');
     }
   };
 
-  const restoreTransaction = async (entry: PullReportEntry, confirm: () => Promise<boolean>) => {
-    if (!canRestore(entry)) return;
-    try {
-      const config = await readCredentials();
-      if (await confirm()) await commitRevision(entry.after, entry.before, config);
-    } catch {
-      showToast('無法確認同步設定，未還原交易');
-    }
-  };
-
   const deleteTransaction = async (expected: Transaction) => {
     const { id } = expected;
     try {
-      if (!await deleteRevision(expected)) {
+      if (!await deleteRevision(expected, reportContext?.config)) {
         showToast('交易已變更或已刪除，請先檢查最新交易');
         await refreshData();
         return;
@@ -729,6 +718,7 @@ const App: React.FC = () => {
       clearEditingTransaction();
       showToast('已刪除紀錄');
     } catch (err: any) {
+      if (err instanceof SyncConfigChanged) showToast(err.message);
       setCapturedErrors(prev => [...prev, `Delete Error: ${err.message}`]);
     }
   };
@@ -746,9 +736,10 @@ const App: React.FC = () => {
         return;
       }
 
-      const results = await runSyncWithProgress('重新上傳交易', (onProgress) => syncCreateItems([transaction], onProgress));
+      const results = await runSyncWithProgress('重新上傳交易', (onProgress) => syncCreateItems([transaction], onProgress, reportContext?.config));
       const failed = results.find((result) => result.id === id && result.status === 'error');
       if (failed) {
+        if (reportContext && failed.message === new SyncConfigChanged().message) showToast(failed.message);
         setCapturedErrors(prev => [...prev, `Retry Sync Error [${id}]: ${failed.message || 'Retry sync failed'}`]);
       } else if (results.some(result => result.id === id)) {
         showToast('重新上傳完成');
@@ -760,7 +751,7 @@ const App: React.FC = () => {
       setCapturedErrors(prev => [...prev, `Retry Sync Error [${id}]: ${err.message || 'Retry sync failed'}`]);
       await refreshData();
     }
-  }, [refreshData, runSyncWithProgress, showToast]);
+  }, [refreshData, runSyncWithProgress, showToast, reportContext]);
 
   const previewTagReplacement = useCallback(async (oldTag: string, replacementTags: string[]) => {
     return reviewManagementChange(transactions, buildTagReplacementPreview(transactions, oldTag, replacementTags));
@@ -903,6 +894,8 @@ const App: React.FC = () => {
   const transactionModalProps = {
     initialDate: selectedDate,
     editingTransaction,
+    isReportEdit: !!reportContext,
+    reportHistory: reportContext?.history,
     prefilledTransaction,
     onClose: closeTransactionModal,
     onAdd: addTransaction,
@@ -1008,8 +1001,8 @@ const App: React.FC = () => {
           <PullReportsPage
             reports={pullReports}
             transactions={transactions}
+            paymentMethodDisplayMode={paymentMethodDisplayMode}
             onEdit={editReportTransaction}
-            onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
             onClose={() => navigateBack('settings')}
             onDeleteReport={deletePullReport}

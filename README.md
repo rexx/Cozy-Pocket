@@ -47,6 +47,8 @@ Sync Token: mock-token
 
 mock cloud 會保存在瀏覽器 `localStorage`，支援 `create` upsert 與按年份 `get` 讀取，不需要先部署 Google Apps Script。
 
+年度 mock 同步包含 report-all-fields（全欄位）、report-empty-before 與 report-empty-after（空值雙向），以及 report-currency-only（TWD 185 改為 USD 185）四組交易。mock-demo- 為合成交易保留前綴，這些交易只會上傳至 mock。首次同步補齊示範資料，之後依版本與內容同步，不會重設已編輯的示範交易。舊版已有的遠端示範 ID 若本機缺少，會視為曾刪除。要重看初始案例，請用新的隔離瀏覽器設定檔。
+
 完整規格請見：[Cloud Sync Specification](docs/cloud-sync-specification.md)
 
 ---
@@ -362,7 +364,8 @@ this.version(2).stores({
 *   各區段元件不直接操作資料庫或同步服務（透過 container callback 觸發），但各自視情況以 `useState` 自管 inline status 訊息：全部成功時只顯示底部輕量 toast（不重複顯示頁內卡片，`PreferencesSection` 因此完全不再持有 inline status state）；離線待同步、部分同步失敗或需要後續行動（例如查看同步狀態）時才顯示頁內 status 卡片；前置條件未滿足的驗證訊息顯示 warning 卡片，例外與同步失敗顯示 error 卡片。切換子頁時前一頁訊息隨子頁卸載而消失。「本機寫入後補送同步」這類流程的措辭與 toast／status 去向由 `services/notificationMessageService.ts` 決定，區段只負責把結果送上畫面（見 6.15）。
 *   設定子頁的 inline 回饋共用 `components/settings/SettingsFeedbackCard.tsx`（`SettingsFeedbackCard` 卡片 + 包裝 `SettingsStatus` 的 `SettingsStatusCard`），success／error／warning／info 對應綠／紅／黃／青樣式，`idle` 不渲染；`SettingsStatusCard` 會依 type 加上對應圖示（成功打勾、錯誤驚嘆、警告三角、資訊 i）。`TagManagementSection`、`MerchantManagementSection` 的預覽卡與狀態卡，以及 `ImportExportSection` 的匯入預覽與還原預覽卡都使用此共用元件；預覽卡內的統計數字沿用卡片自身色階，不另外使用成功綠。
 *   `SyncSection` 只持有年度雲端同步 dialog 的開關與入口按鈕，dialog 本身是 `components/settings/PullYearDialog.tsx`，自管選取年份、送出中狀態與自己的 inline status；dialog 送出中不可關閉，關閉與導頁都透過 props callback 回到 `SyncSection` 與 `App.tsx`。`TagManagementSection` 與 `MerchantManagementSection` 另外自管各自的更名流程 state。
-*   同步紀錄的「編輯交易」會依 ID 開啟本機最新資料。成對快照下方列出有變更的交易欄位。只有「雲端覆蓋本機」且有業務差異的完整快照可「還原交易」。確認後若本機版本、更新時間或內容已變更，或交易已刪除，會停止寫入。還原會以原 ID 建立新版本，離線時保留待同步，原報告不變。
+*   同步紀錄中，ID、同步原因和 Before／After 快照共用一張卡片，底色和虛線標出變更值。點任一快照或單筆交易列，依 ID 編輯本機最新資料。失敗項目與本機已不存在的交易僅供查看。
+*   在編輯器可逐欄套用歷史 Before 或 After 至草稿，未填可清空，長值可單行橫向捲動。收支與類別連動，金額與幣別分開選取且不換算，日期時間保留秒數，Tag 整組套用後仍可個別增刪。取消不寫入，儲存會檢查開啟時的交易版本、時間、內容與同步設定，建立新版本。離線保留待同步，歷史紀錄不變。
 *   年度雲端同步完成後會導航到「同步紀錄」頁（`SyncSection` 與 `PullYearDialog` 隨即卸載），無論成功、部分失敗或失敗都改以底部 toast 呈現結果摘要，詳細報告內容改看同步紀錄頁本身；`PullYearDialog` 的頁內 status 卡片只在 `onPullFromCloud` 拋出例外時出現，渲染在 overlay 之外，因此關閉 dialog 後仍看得到。
 *   `TagManagementSection` 與 `MerchantManagementSection` 各自以 `useState` 持有選取的 tag／商家、新名稱輸入、預覽結果、送出狀態、相關交易與 inline status；container 只透過 props 傳入資料來源與 preview／replace 或 rename／get-transactions／`onDataChange`／`onOpenSyncProgress` 等 callback，不再保留這兩條流程的 state 或 handler。Tag 的兩個 callback 為 `onPreviewTagReplacement` 與 `onReplaceTag`，兩者都接受 replacement tag 陣列，空陣列即代表移除。
 *   這兩個更名子頁的選取與預覽 state 與「目前開啟的子頁」綁定；切換到其他設定子頁再返回時子頁會重新掛載，選取與預覽會重置為初始狀態（刻意行為）。

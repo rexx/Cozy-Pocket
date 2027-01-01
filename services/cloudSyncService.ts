@@ -212,6 +212,7 @@ const hasSamePersistedPayload = (local: Transaction, cloud: Transaction): boolea
 };
 
 interface MockCloudState {
+  seededDemoIds?: string[];
   items: Record<string, SyncPayloadItem>;
 }
 
@@ -377,16 +378,9 @@ const syncCreateItemsToMock = (items: Transaction[]): SyncResultItem[] => {
   return results;
 };
 
-const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
-  const state = readMockCloudState();
+const prepareMockPullFixture = async (year: string, initialIds: Set<string>): Promise<PullApiItem[]> => {
   const timestamp = toEpochSeconds(new Date(Number(year), 0, 12, 12, 30).getTime());
   const updatedAtBase = toEpochMillis(timestamp);
-
-  Object.keys(state.items).forEach((id) => {
-    if (isMockDemoTransactionId(id, year)) {
-      delete state.items[id];
-    }
-  });
 
   const cloudOnlyItems = [
     buildMockTransaction(year, 'cloud-only-lunch', {
@@ -414,7 +408,33 @@ const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
       version: 1,
     }),
   ];
+  // Named, deterministic pairs for the report editor. Only the local mock creates these.
+  const empty = { name: '', merchant: '', tags: '', note: '' };
+  const filled = { name: '野餐便當', merchant: '公園小舖', tags: '午餐 野餐', note: '一起野餐' };
+  const currencyOnly = { name: '僅幣別・午餐', amount: -185 };
+  const reportPairs = [
+    {
+      local: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'TWD' }),
+      cloud: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'USD', version: 2 }),
+    },
+    {
+      local: buildMockTransaction(year, 'report-all-fields', {
+        name: '全欄位・午餐', merchant: '街角便當店', tags: '午餐 外帶', note: '原始支出',
+        timestamp: timestamp + 1, amount: -185,
+      }),
+      cloud: buildMockTransaction(year, 'report-all-fields', {
+        type: '收入', categoryId: 'salary', subCategoryId: undefined,
+        name: '全欄位・薪資', merchant: '星光工作室', tags: '工作 薪資', note: '雲端收入',
+        timestamp: timestamp + 86419, amount: 3200.75, currency: 'USD', paymentMethod: '轉帳', version: 2,
+      }),
+    },
+    ...['report-empty-before', 'report-empty-after'].map((id, i) => ({
+      local: buildMockTransaction(year, id, i ? filled : empty),
+      cloud: buildMockTransaction(year, id, { ...(i ? empty : filled), version: 2 }),
+    })),
+  ];
   const cloudNewerPairs = [
+    ...reportPairs,
     {
       cloud: buildMockTransaction(year, 'cloud-newer-market', {
         name: 'Mock cloud newer market',
@@ -679,45 +699,37 @@ const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
     },
   ];
 
-  [
-    ...cloudOnlyItems,
-    ...cloudNewerPairs.map((pair) => pair.cloud),
-    ...localNewerPairs.map((pair) => pair.cloud),
-    ...unchangedItems,
-    ...sameRevisionMismatchPairs.map((pair) => pair.cloud),
-  ].forEach((tx) => {
-    state.items[tx.id] = toPayloadItem(tx);
-  });
+  // Seed each example once. An ordinary pull must never reset either side
+  // of a conflict or manufacture a deletion by removing an imported row.
+  const pairs = [...cloudNewerPairs, ...localNewerPairs, ...sameRevisionMismatchPairs];
+  const localSeeds = [...pairs.map(p => p.local), ...unchangedItems, ...localOnlyItems];
+  const cloudSeeds = [...cloudOnlyItems, ...pairs.map(p => p.cloud), ...unchangedItems];
+  const localIds = new Set(await db.transactions.toCollection().primaryKeys());
+  const state = readMockCloudState();
+  // On upgrade, a legacy remote fixture may have been deliberately removed locally.
+  const seeded = new Set(state.seededDemoIds ?? Object.keys(state.items).filter(id => isMockDemoTransactionId(id)));
+  const fresh = (id: string) => !seeded.has(id) && !initialIds.has(id) &&
+    !localIds.has(id) && !state.items[id];
+  const additions = localSeeds.filter(tx => fresh(tx.id));
+  for (const tx of cloudSeeds) {
+    if (fresh(tx.id)) state.items[tx.id] = toPayloadItem(tx);
+  }
+
+  // Previously seeded rows missing locally were deleted. Keep the remote
+  // copy intact, but do not reintroduce them on the next demo run.
+  const items = Object.values(state.items).filter(item =>
+    isMockDemoTransactionId(item.id, year) && getItemYear(item) === year &&
+    (!seeded.has(item.id) || localIds.has(item.id) || initialIds.has(item.id)));
+  for (const tx of [...cloudSeeds, ...localSeeds]) seeded.add(tx.id);
+  state.seededDemoIds = [...seeded];
   writeMockCloudState(state);
-
-  await db.transactions.bulkPut([
-    ...cloudNewerPairs.map((pair) => pair.local),
-    ...localNewerPairs.map((pair) => pair.local),
-    ...unchangedItems,
-    ...sameRevisionMismatchPairs.map((pair) => pair.local),
-    ...localOnlyItems,
-  ]);
-  await Promise.all([
-    ...cloudOnlyItems.map((tx) => db.transactions.delete(tx.id)),
-    ...invalidItems.map((item) => db.transactions.delete(String(item.id))),
-  ]);
-
-  return [
-    ...cloudOnlyItems.map(toPayloadItem),
-    ...cloudNewerPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...localNewerPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...unchangedItems.map(toPayloadItem),
-    ...sameRevisionMismatchPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...invalidItems,
-  ];
-};
-
-const fetchPullItemsFromMock = async (year: string): Promise<{ year: string; items: PullApiItem[] }> => {
-  const fixtureItems = await prepareMockPullFixture(year);
-  return {
-    year,
-    items: fixtureItems,
-  };
+  if (additions.length) {
+    await db.transactions.bulkAdd(additions);
+    // The merge runs in a later transaction. A racing delete must also win
+    // for the local side of a pair that was just created by this pull.
+    for (const tx of additions) initialIds.add(tx.id);
+  }
+  return [...items.map(item => ({ ...item })), ...invalidItems];
 };
 
 const normalizeResults = (
@@ -832,11 +844,12 @@ const syncCreateItemsWithConfig = async (
 
 const fetchPullItemsWithConfig = async (
   config: SyncConfig,
-  year: string
+  year: string,
+  initialIds: Set<string>
 ): Promise<{ year: string; items?: PullApiItem[]; error?: string }> => {
   if (!sameCredentials(config, await getSyncConfig())) return { year, error: 'Sync settings changed' };
   if (isMockSyncConfig(config)) {
-    return withCurrentConfig(config, () => fetchPullItemsFromMock(year));
+    return withCurrentConfig(config, async () => ({ year, items: await prepareMockPullFixture(year, initialIds) }));
   }
 
   try {
@@ -1030,6 +1043,8 @@ const prepareUploadBatch = (config: SyncConfig, candidates: Transaction[]) =>
   withCurrentConfig(config, async () => {
     const batch: Transaction[] = [];
     for (const item of candidates) {
+      // Annual mock fixtures live in the same IndexedDB after an endpoint switch.
+      if (!isMockSyncConfig(config) && isMockDemoTransactionId(item.id)) continue;
       if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
     }
     return batch;
@@ -1170,7 +1185,7 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
 
   // Request-local only. A missing ID at apply time may be a concurrent delete.
   const initialIds = new Set(await db.transactions.toCollection().primaryKeys());
-  const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear);
+  const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear, initialIds);
   if (pullResponse.error) {
     return {
       report: await withCurrentConfig(config, () => persistPullReport(
@@ -1231,7 +1246,7 @@ const mergePullItems = async (
   const all = await db.transactions.toArray();
   const localById = new Map(all.map(tx => [tx.id, tx]));
   const localTransactions = all.filter(tx => getTransactionYear(tx) === normalizedYear &&
-    (!isMockSyncConfig(config) || isMockDemoTransactionId(tx.id, normalizedYear)));
+    (isMockSyncConfig(config) ? isMockDemoTransactionId(tx.id, normalizedYear) : !isMockDemoTransactionId(tx.id)));
   const cloudById = new Map<string, Transaction>();
   const pushBackItems: Transaction[] = [];
 
