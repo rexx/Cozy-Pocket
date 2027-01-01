@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CozyPocketDB, db } from '../db';
-import { initializePreferences, initialPreferences, readPreferences, writePreferences } from '../services/appPreferences';
+import { initializePreferences, initialPreferences, readPreferences, setCurrencyEnabled, writePreferences } from '../services/appPreferences';
+import { restoreSettingsBackup } from '../services/settingsBackupService';
 
 beforeEach(async () => { await db.open(); });
 afterEach(async () => {
@@ -54,4 +55,14 @@ test('read failure does not replace saved preferences with defaults', async () =
   vi.spyOn(db.settings, 'bulkGet').mockRejectedValueOnce(new Error('read failed'));
   await expect(initializePreferences()).rejects.toThrow('read failed');
   expect((await db.settings.get('defaultCurrency')).value).toBe('USD');
+});
+
+test('re-enabling JPY after a USD-only partial restore preserves the effective default', async () => {
+  await writePreferences({ ...initialPreferences, defaultCurrency: 'JPY' });
+  await restoreSettingsBackup({ schemaVersion: 1, settings: [{ key: 'enabledCurrencies', value: ['USD'] }] });
+  expect((await readPreferences()).defaultCurrency).toBe('USD');
+
+  const result = await setCurrencyEnabled('JPY', true);
+  expect(result).toEqual({ blocked: false, enabledCurrencies: ['JPY', 'USD'], defaultCurrency: 'USD' });
+  expect((await readPreferences()).defaultCurrency).toBe('USD');
 });

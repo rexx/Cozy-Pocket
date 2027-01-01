@@ -94,7 +94,7 @@ export function setCurrencyEnabled(currency: string, enabled: boolean) {
     const defaultCurrency = getPreferredCurrency(previous, next);
     await db.settings.bulkPut([
       { key: keys.enabledCurrencies, value: next },
-      ...(defaultCurrency === previous ? [] : [{ key: keys.defaultCurrency, value: defaultCurrency }]),
+      ...(preferred?.value !== defaultCurrency ? [{ key: keys.defaultCurrency, value: defaultCurrency }] : []),
     ]);
     return { blocked: false, enabledCurrencies: next, defaultCurrency };
   });
