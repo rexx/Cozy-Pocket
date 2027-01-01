@@ -47,6 +47,8 @@ Sync Token: mock-token
 
 mock cloud 會保存在瀏覽器 `localStorage`，支援 `create` upsert 與按年份 `get` 讀取，不需要先部署 Google Apps Script。
 
+年度 mock 同步包含 report-all-fields（全欄位）、report-empty-before 與 report-empty-after（空值雙向），以及 report-currency-only（TWD 185 改為 USD 185）四組交易。mock-demo- 為合成交易保留前綴，這些交易只會上傳至 mock。首次同步補齊示範資料，之後依版本與內容同步，不會重設已編輯的示範交易。舊版已有的遠端示範 ID 若本機缺少，會視為曾刪除。要重看初始案例，請用新的隔離瀏覽器設定檔。
+
 完整規格請見：[Cloud Sync Specification](docs/cloud-sync-specification.md)
 
 ---
@@ -160,7 +162,8 @@ this.version(2).stores({
 *   最上方的錯誤訊息紅色區塊（debug banner，顯示捕捉到的 `window` 錯誤、未處理的 promise rejection 與各 CRUD／同步流程錯誤）可在偏好設定切換顯示／隱藏，預設隱藏；錯誤仍會在背景持續捕捉，開啟後即可檢視已累積的錯誤，並可按區塊內 `X` 清除。
 *   交易列表項目（`TransactionItem`，首頁、搜尋、統計、同步狀態共用）的 tag 以小型 pill 顯示在專屬的第三行，放不下時自動換行，只有單一 tag 長到超過整行時才會截斷；沒有 tag 的交易不渲染第三行。交易名稱獨佔第一行整行寬度並在過長時截斷；第二行為次要文字、支付方式與金額。有 tag 的列因此比沒有 tag 的列高。
 *   `統計` 與 `資料與設定` 都是獨立頁面，不再是首頁上的小型浮層工具。
-*   共用頁面 header 使用與 PWA 外框一致的 `#1a1c2c`，並保留較短的上方留白，讓設定、同步狀態、搜尋、統計與交易 modal 在手機 PWA 上維持連續色面。
+*   正式版共用頁面 header 使用與 PWA 外框一致的 `#1a1c2c`，並保留較短的上方留白，讓設定、同步狀態、搜尋、統計與交易 modal 在手機 PWA 上維持連續色面。
+*   Staging 與 PR 預覽的頁首分別使用暖棕色與紫色，下緣標示 STAGING 或實際 PR 編號。首頁只改日期工具列，日曆內容維持原色。
 *   目前的**overlay / modal 畫面**包含：`新增／編輯交易`。
 *   overlay 關閉後會回到原本所在的主頁面；例如從搜尋、統計、資料與設定或同步狀態進入編輯，關閉後會回到原本頁面。
 *   新增、複製或編輯交易儲存成功後，首頁選取日期會同步到該筆交易日期；若當下位於其他主頁面，會保留原頁面並在返回首頁時顯示該日期。
@@ -250,14 +253,15 @@ this.version(2).stores({
 *   `tags` 採空白分隔儲存；統計頁的 Tag 篩選使用精確 token 比對，不做模糊包含搜尋。
 *   統計頁的 Tag 篩選可同時選取多個 tag，採 AND 規則：交易必須同時具有全部已選 tag 才會納入統計。選取 `Ipass` 與 `永豐` 時，只有兩個 tag 都具備的交易會保留，只有其中一個的不會。
 *   Tag chip 可獨立切換，再次點擊已選 tag 即取消該項；「全部」代表未套用 tag 條件，按下會一次清空所有已選 tag，並只在沒有任何已選 tag 時呈現選取樣式。
-*   切換月份或年份時，只移除新期間不存在的已選 tag，其餘仍有效的選取會保留。
+*   手動篩選切換月份或年份時，只移除新期間不存在的已選 tag，其餘仍有效的選取會保留。
 *   幣別卡片右上角的篩選徽章在只選一個 tag 時顯示 `#tag`，選取多個時顯示「N 個 tag」，避免手機寬度下徽章過長。
 *   統計頁的 Tag 篩選清單依 tag 名稱的 code point 順序排列，與 Tag 管理清單和 `tags` 欄位的儲存順序一致。
-*   篩選面板由上而下為 `TAG`、`支付方式`、`類別` 三列 chip，最後一區是 `時間範圍` 的「排除未來交易」switch。類別篩選與 Tag 一樣支援多選，但採 OR 規則：交易只要屬於任一已選類別就納入統計。這與 Tag 的 AND 規則不同——一筆交易只有一個類別，AND 在此永遠得到空集合。
+*   「常用篩選」可儲存目前的 Tag、支付方式與類別至本機 IndexedDB，留空名稱會用空格串接 Tag，並附加所選類別與支付方式。點名稱套用，可另行改名或刪除。期間、未來交易開關與排除子類別維持原設定。套用後即使切換期間也保留整組條件，缺少任一選項時顯示無結果，可清除或換組。手動調整三列條件後恢復一般篩選規則。
+*   篩選面板最上方是常用篩選，接著為 `TAG`、`支付方式`、`類別` 三列 chip，最後一區是 `時間範圍` 的「排除未來交易」switch。類別篩選與 Tag 一樣支援多選，但採 OR 規則：交易只要屬於任一已選類別就納入統計。這與 Tag 的 AND 規則不同——一筆交易只有一個類別，AND 在此永遠得到空集合。
 *   類別 chip 只列出目前期間實際出現過的類別，不列出 `CATEGORIES` 全表，避免整列都是永遠比不到東西的選項。沒有 `categoryId` 的交易歸為「未分類」，可被單獨選取。
 *   類別清單依 `CATEGORIES` 的既有順序排列，支出類別在前、收入類別在後；不在該表內的 id（含「未分類」）排在最後。
 *   類別 chip 可獨立切換，再次點擊已選類別即取消該項；「全部」代表未套用類別條件，按下會一次清空所有已選類別，並只在沒有任何已選類別時呈現選取樣式。
-*   切換月份、年份或分頁時，只移除新期間不存在的已選類別，其餘仍有效的選取會保留。
+*   手動篩選切換月份、年份或分頁時，只移除新期間不存在的已選類別，其餘仍有效的選取會保留。
 *   幣別卡片右上角的篩選徽章在只選一個類別時顯示類別名稱，選取多個時顯示「N 個類別」，與 Tag 的收合規則一致。徽章的組成順序為 tag、支付方式、類別、排除未來、已排除子類別，與篩選面板由上而下的順序相同。組成達三段以上時，徽章收合為「N 項篩選」，完整內容保留在 tooltip。
 *   類別篩選與 Tag、支付方式、已排除子類別互為交集，並同時影響幣別總額、依類別彙整、依商家彙整、所有展開明細與趨勢圖。
 *   篩選面板最下方的「排除未來交易」switch 預設開啟，會排除 `timestamp` 嚴格晚於當下的交易；剛好等於當下的交易仍保留。比較前兩邊都先轉成 epoch 秒，不直接拿毫秒值比對。關閉後未來交易立即回到統計中。
@@ -335,7 +339,7 @@ this.version(2).stores({
 *   tag 名稱目前仍區分大小寫，例如 `food` 與 `Food` 會視為不同 tag，也不會互相去重。
 
 ### 6.11 商家管理
-*   商家清單預設顯示全部分類，可依收支大分類篩選，缺失或未知分類歸入「未分類」。清單筆數僅計所選分類，與商家名稱搜尋取交集，收合搜尋保留分類。詳情、更名和合併一律涵蓋該商家的所有分類。
+*   商家清單預設顯示全部分類，可左右滑動並複選收支大分類，符合任一所選分類的交易都會計入，同一商家只列一次。點「全部」或取消最後一個選取可清除分類篩選。缺失或未知分類歸入「未分類」。清單筆數僅計所選分類，與商家名稱搜尋取交集，收合搜尋保留分類。詳情、更名和合併一律涵蓋該商家的所有分類。
 *   選取商家後按「查看商家詳情」，可查看全部交易的分幣別收支、最近六個有交易的月份、類別與付款方式筆數。收支沿用統計頁規則，按交易類型累加金額絕對值。最近十筆可點入修改。返回商家管理時保留搜尋與選取，若最後一筆已移出則提示重選。
 *   商家名稱目前仍保存在每筆交易的 `merchant` 欄位中，商家更名會以批次更新交易的方式完成。
 *   「商家管理」已整併為「資料與設定」內的設定子頁，從設定首頁的商家入口卡片進入，返回時回到設定首頁。
@@ -361,6 +365,8 @@ this.version(2).stores({
 *   各區段元件不直接操作資料庫或同步服務（透過 container callback 觸發），但各自視情況以 `useState` 自管 inline status 訊息：全部成功時只顯示底部輕量 toast（不重複顯示頁內卡片，`PreferencesSection` 因此完全不再持有 inline status state）；離線待同步、部分同步失敗或需要後續行動（例如查看同步狀態）時才顯示頁內 status 卡片；前置條件未滿足的驗證訊息顯示 warning 卡片，例外與同步失敗顯示 error 卡片。切換子頁時前一頁訊息隨子頁卸載而消失。「本機寫入後補送同步」這類流程的措辭與 toast／status 去向由 `services/notificationMessageService.ts` 決定，區段只負責把結果送上畫面（見 6.15）。
 *   設定子頁的 inline 回饋共用 `components/settings/SettingsFeedbackCard.tsx`（`SettingsFeedbackCard` 卡片 + 包裝 `SettingsStatus` 的 `SettingsStatusCard`），success／error／warning／info 對應綠／紅／黃／青樣式，`idle` 不渲染；`SettingsStatusCard` 會依 type 加上對應圖示（成功打勾、錯誤驚嘆、警告三角、資訊 i）。`TagManagementSection`、`MerchantManagementSection` 的預覽卡與狀態卡，以及 `ImportExportSection` 的匯入預覽與還原預覽卡都使用此共用元件；預覽卡內的統計數字沿用卡片自身色階，不另外使用成功綠。
 *   `SyncSection` 只持有年度雲端同步 dialog 的開關與入口按鈕，dialog 本身是 `components/settings/PullYearDialog.tsx`，自管選取年份、送出中狀態與自己的 inline status；dialog 送出中不可關閉，關閉與導頁都透過 props callback 回到 `SyncSection` 與 `App.tsx`。`TagManagementSection` 與 `MerchantManagementSection` 另外自管各自的更名流程 state。
+*   同步紀錄中，ID、同步原因和 Before／After 快照共用一張卡片，底色和虛線標出變更值。點任一快照或單筆交易列，依 ID 編輯本機最新資料。失敗項目與本機已不存在的交易僅供查看。
+*   在編輯器可逐欄套用歷史 Before 或 After 至草稿，未填可清空，長值可單行橫向捲動。收支與類別連動，金額與幣別分開選取且不換算，日期時間保留秒數，Tag 整組套用後仍可個別增刪。取消不寫入，儲存會檢查開啟時的交易版本、時間、內容與同步設定，建立新版本。離線保留待同步，歷史紀錄不變。
 *   年度雲端同步完成後會導航到「同步紀錄」頁（`SyncSection` 與 `PullYearDialog` 隨即卸載），無論成功、部分失敗或失敗都改以底部 toast 呈現結果摘要，詳細報告內容改看同步紀錄頁本身；`PullYearDialog` 的頁內 status 卡片只在 `onPullFromCloud` 拋出例外時出現，渲染在 overlay 之外，因此關閉 dialog 後仍看得到。
 *   `TagManagementSection` 與 `MerchantManagementSection` 各自以 `useState` 持有選取的 tag／商家、新名稱輸入、預覽結果、送出狀態、相關交易與 inline status；container 只透過 props 傳入資料來源與 preview／replace 或 rename／get-transactions／`onDataChange`／`onOpenSyncProgress` 等 callback，不再保留這兩條流程的 state 或 handler。Tag 的兩個 callback 為 `onPreviewTagReplacement` 與 `onReplaceTag`，兩者都接受 replacement tag 陣列，空陣列即代表移除。
 *   這兩個更名子頁的選取與預覽 state 與「目前開啟的子頁」綁定；切換到其他設定子頁再返回時子頁會重新掛載，選取與預覽會重置為初始狀態（刻意行為）。
@@ -383,14 +389,16 @@ this.version(2).stores({
 
 *   交易與設定分成兩個檔案：交易走既有的 `cozy_pocket_backup_YYYYMMDD.csv`，設定走新的 `cozy_pocket_settings_YYYYMMDD.json`。
 *   JSON 結構為 `schemaVersion`（目前 1）、`exportedAt`（ISO 8601）、`dbVersion`（Dexie schema 版本）、`settings`（`{ key, value }` 陣列），另有選配的 `pullReports`。
-*   匯出時整張 `settings` 表 dump，不使用 key 白名單，日後新增的設定 key 會自動納入備份。
+*   匯出時讀取整張 `settings` 表，依排除清單過濾。`syncConfigGeneration` 僅供本機辨識同步設定變更，不匯出也不還原。
 *   `geminiApiKey`、`syncToken`、`pullReports` 為三個獨立勾選框，**預設皆不勾**。前兩者是明文金鑰，勾選任一項時面板會顯示明文金鑰警告；`pullReports` 是同步稽核歷史而非設定。
 
 **還原**
 
-*   選檔後先顯示預覽（匯出時間、設定項目數、同步紀錄筆數、是否含 Gemini key 與同步憑證），確認後才寫入。
-*   還原語意為 merge：`db.settings.bulkPut()` 只覆蓋檔案內有的 key，檔案沒帶的 key 保持現值，因此不含金鑰的備份不會清掉本機已設定的金鑰。
-*   檔案含同步憑證時，確認對話框會轉為 danger tone 並額外說明本機將改用備份中的雲端端點與 token。
+*   只接受最後一次選檔的預覽，確認期間鎖定選檔。預覽及確認會分別說明 URL、Token 是否包含與授權狀態，不顯示憑證值。
+*   還原在同一筆 Dexie 交易合併設定與有效同步紀錄。一般設定缺漏時保留本機值。異常同步紀錄略過並計數，既有異常紀錄只在檢視時隱藏，不會刪除。
+*   同步 URL 與 Token 去除前後空白。完整配對一起還原，僅有 Token 則略過。網址相同且省略 Token 才保留本機 Token。網址變更而缺少有效 Token、明示空白或非字串 Token、空白或非字串網址，均清除本機 Token 並停用同步。重複的同步欄位或無法解析的網址會拒絕還原。
+*   同步憑證立即生效。其他分頁若改變確認的授權結果，需重新選檔。過期的同步設定表單需重新載入。手動更換 URL 會清空表單的 Token，未重新填入就儲存會停用同步。
+*   每批送出前與每次套用回覆時核對憑證及本機識別碼，即使換站後又切回原站，舊回覆也不能覆寫交易、更新狀態或新增同步報告。換站或更換 Token 時，仍在傳送的交易回到待同步。已送出的請求無法撤回。
 *   `schemaVersion` 比目前支援版本新時直接擋下，不嘗試套用；JSON 解析失敗、缺少 `schemaVersion`、或內容沒有任何可還原項目時，各自給出可讀的錯誤訊息且不寫入資料。格式不符的個別項目會被丟棄並計入預覽的「略過無效項目」。
 *   偏好在開機時讀入 React state，因此還原成功後會詢問是否立即重新載入；選擇稍後則以頁內 status 卡片提示需重新載入才會套用。
 

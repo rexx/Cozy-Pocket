@@ -114,16 +114,41 @@ test('a late failure cannot downgrade a successful retry of the same revision', 
   expect((await db.transactions.get(original.id)).syncStatus).toBe('synced');
 });
 
-test('a stale upload cannot mark an already edited row as syncing', async () => {
-  await db.transactions.put(edited);
-  const { sent, finish } = delayUpload();
+test('direct upload omits all stale rows, including a deletion queued at initial progress', async () => {
+  const { uploads } = delayUpload();
+  const deleted = { ...original, id: 'deleted' };
+  await db.transactions.bulkPut([edited, deleted]);
+  const progress = vi.fn().mockImplementationOnce(() => db.transactions.delete(deleted.id));
+  expect(await syncCreateItems([original, deleted], progress)).toEqual([]);
+  expect(progress).toHaveBeenLastCalledWith({ processed: 0, total: 0, failed: 0 });
+  expect(uploads).toEqual([]);
+  expect(await db.transactions.get(original.id)).toEqual(edited);
+  expect(await db.transactions.get(deleted.id)).toBeUndefined();
+});
+
+test('direct batch sends and acknowledges only the remaining current revision', async () => {
+  const { uploads, sent, finish } = delayUpload();
+  const others = ['missing', 'content', 'version', 'synced'].map(id => ({ ...original, id }));
+  const preserved = [{ ...others[1], amount: 88 }, { ...others[2], version: 3 }, { ...others[3], syncStatus: 'synced' }];
+  await db.transactions.bulkPut(preserved);
+  const running = syncCreateItems([...others, original]);
+  await sent;
+  expect(uploads[0]).toMatchObject([{ id: original.id }]);
+  finish();
+  expect(await running).toMatchObject([{ id: original.id, status: 'success' }]);
+  expect((await db.transactions.get(original.id)).syncStatus).toBe('synced');
+  expect(await db.transactions.bulkGet(others.map(t => t.id))).toEqual([undefined, ...preserved]);
+});
+
+test('a direct request already dispatched cannot revive a subsequent deletion', async () => {
+  const { uploads, sent, finish } = delayUpload();
   const running = syncCreateItems([original]);
   await sent;
-  const during = await db.transactions.get(original.id);
+  await db.transactions.delete(original.id);
   finish();
   await running;
-  expect(during).toEqual(edited);
-  expect(await db.transactions.get(original.id)).toEqual(edited);
+  expect(uploads).toHaveLength(1);
+  expect(await db.transactions.get(original.id)).toBeUndefined();
 });
 
 test.each(['missing', 'older'])('year push to %s cloud skips a replaced snapshot', async (cloud) => {

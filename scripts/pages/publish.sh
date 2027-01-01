@@ -62,11 +62,28 @@ if [[ "$ACTION" == rollback ]]; then
 fi
 git -C state commit -m "$ACTION $CHANNEL $SOURCE (run $GITHUB_RUN_ID)"
 gh auth setup-git
-bash scripts/pages/resolve.sh > resolved
-grep -Fx "sha=$SOURCE" resolved
-grep -Fx "channel=$CHANNEL" resolved
+verify_source() {
+  bash scripts/pages/resolve.sh > resolved
+  if [[ "$(cat resolved)" == 'skip=true' ]]; then
+    # Resolve emits skip only for a confirmed superseding push. Never make the
+    # pages-state commit visible or upload an artifact for a skipped candidate.
+    [[ "$ACTION" == staging && "$CHANNEL" == staging && -z "$VALUE" &&
+       "$SOURCE" == "$GITHUB_SHA" && "${GITHUB_EVENT_NAME:-}" == push ]]
+    echo 'skip=true' >> "$GITHUB_OUTPUT"
+    exit 0
+  fi
+  grep -Fx "sha=$SOURCE" resolved
+  grep -Fx "channel=$CHANNEL" resolved
+}
+verify_source
 read -ra live < state/live
-bash scripts/pages/check-live.sh "${live[@]}"
+if [[ "$ACTION" == staging && "${GITHUB_EVENT_NAME:-}" == push ]]; then
+  [[ "${live[*]}" == "staging $SOURCE" ]]
+  # Repeat the same trusted main comparison immediately before the push.
+  verify_source
+else
+  bash scripts/pages/check-live.sh "${live[@]}"
+fi
 echo "live=${live[*]}" >> "$GITHUB_OUTPUT"
 git -C state push origin HEAD:refs/heads/pages-state
 echo "revision=$(git -C state rev-parse HEAD)" >> "$GITHUB_OUTPUT"

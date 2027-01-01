@@ -28,8 +28,7 @@ interface SyncSectionProps {
   syncToken: string;
   setSyncApiUrl: (value: string) => void;
   setSyncToken: (value: string) => void;
-  onSaveSyncConfig: (enableTestSheet: boolean) => Promise<void>;
-  onTriggerSync: (label: string) => Promise<SyncOutcome>;
+  onSaveSyncConfig: (enableTestSheet: boolean) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
   onOpenPullReports: (reportId?: string) => void;
   onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
@@ -44,7 +43,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
   syncToken,
   setSyncApiUrl,
   setSyncToken,
-  onTriggerSync, onSaveSyncConfig,
+  onSaveSyncConfig,
   onOpenSyncProgress,
   onOpenPullReports,
   onPullFromCloud,
@@ -60,8 +59,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
   React.useEffect(() => setOptIn(testSheetEnabled), [testSheetEnabled]);
   const handleSaveSyncConfig = async () => {
     try {
-      await onSaveSyncConfig(optIn);
-      const syncResult = await onTriggerSync('同步設定後立即同步');
+      const syncResult = await onSaveSyncConfig(optIn);
       applyOperationMessage(
         buildSyncedOperationMessage('同步設定已儲存', syncResult),
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
@@ -119,6 +117,9 @@ const SyncSection: React.FC<SyncSectionProps> = ({
               className={sectionInputClassName}
             />
           </div>
+          {!staging && !syncToken.trim() && syncApiUrl.trim() && (
+            <p className="text-xs text-amber-200">更換網址會清除原 Token。請重新輸入 Token，否則儲存後將停用同步。</p>
+          )}
           </>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {!preview && <button type="button" onClick={() => void handleSaveSyncConfig()} className={sectionCyanButtonClassName}>

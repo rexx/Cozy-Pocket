@@ -127,7 +127,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   const {
     geminiApiKeyInput, setGeminiApiKeyInput, hasGeminiApiKey,
     syncApiUrl, setSyncApiUrl, syncToken, setSyncToken, testSheetEnabled, saveGeminiApiKey, saveSyncConfig,
-  } = useSettingsData(onDataChange, onNotify);
+  } = useSettingsData(onDataChange, onNotify, onTriggerSync);
 
   const exportToCSV = async (): Promise<void> => {
     const transactions = await db.transactions.toArray();
@@ -302,9 +302,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             testSheetEnabled={testSheetEnabled}
             syncApiUrl={syncApiUrl}
             syncToken={syncToken}
-            setSyncApiUrl={setSyncApiUrl}
+            setSyncApiUrl={value => {
+              if (value.trim() !== syncApiUrl.trim()) setSyncToken('');
+              setSyncApiUrl(value);
+            }}
             setSyncToken={setSyncToken}
-            onTriggerSync={onTriggerSync}
             onSaveSyncConfig={saveSyncConfig}
             onOpenSyncProgress={onOpenSyncProgress}
             onOpenPullReports={onOpenPullReports}

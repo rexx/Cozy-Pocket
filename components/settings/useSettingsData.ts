@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { channel, staging, preview, testSheetKey, readTestSheet, mockConfig, testSheetConfig } from '../../channel';
+import { channel, staging, preview, mockConfig, testSheetConfig } from '../../channel';
+import type { SyncOutcome } from '../../types';
+import { readCredentials, saveCredentials, type Credentials } from '../../services/syncCredentialsService';
 import { db } from '../../db';
 import { GEMINI_API_KEY_SETTING_KEY, getGeminiApiKey } from '../../preferences';
 
 // Drafts survive section navigation until the settings page closes.
-export const useSettingsData = (onDataChange: () => void, onNotify: (message: string) => void) => {
+export const useSettingsData = (onDataChange: () => void, onNotify: (message: string) => void,
+  onTriggerSync: (label: string) => Promise<SyncOutcome>) => {
+  const savedCredentials = useRef<Credentials | null>(null);
   const [draft, setDraft] = useState({ geminiApiKeyInput: '', syncApiUrl: '', syncToken: '' });
   const { geminiApiKeyInput, syncApiUrl, syncToken } = draft;
   const [hasGeminiApiKey, setHasGeminiApiKey] = useState(false);
@@ -20,26 +24,22 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
   useEffect(() => {
     let active = true;
     const load = async () => {
-      if (channel) {
-        const sheet = staging ? await db.settings.get(testSheetKey) : undefined;
-        if (!active) return;
-        const config = readTestSheet(sheet?.value);
-        if (config !== mockConfig) {
-          setTestSheetEnabled(true);
-          setDraft({ geminiApiKeyInput: '', syncApiUrl: config.apiUrl, syncToken: config.token, ...edits.current });
-        }
-      } else {
-        const [key, url, token] = await db.settings.bulkGet([GEMINI_API_KEY_SETTING_KEY, 'syncApiUrl', 'syncToken']);
-        if (!active) return;
-        const savedKey = getGeminiApiKey(key?.value);
-        setDraft({
-          geminiApiKeyInput: savedKey,
-          syncApiUrl: url?.value || '',
-          syncToken: token?.value || '',
-          ...edits.current,
-        });
-        setHasGeminiApiKey(savedKey.length > 0);
-      }
+      const [key, credentials] = await Promise.all([
+        channel ? undefined : db.settings.get(GEMINI_API_KEY_SETTING_KEY),
+        readCredentials(),
+      ]);
+      if (!active) return;
+      savedCredentials.current = credentials;
+      const mock = channel && credentials.apiUrl === mockConfig.apiUrl;
+      const savedKey = getGeminiApiKey(key?.value);
+      setDraft({
+        geminiApiKeyInput: savedKey,
+        syncApiUrl: mock ? '' : credentials.apiUrl,
+        syncToken: mock ? '' : credentials.token,
+        ...edits.current,
+      });
+      setTestSheetEnabled(staging && !mock);
+      setHasGeminiApiKey(savedKey.length > 0);
       setLoaded(true);
     };
     void load().catch(() => {
@@ -66,26 +66,24 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
     onDataChange();
   };
 
-  const saveSyncConfig = async (enableTestSheet: boolean): Promise<void> => {
+  const saveSyncConfig = async (enableTestSheet: boolean): Promise<SyncOutcome> => {
     requireLoaded();
     if (preview) throw new Error('PR 預覽僅使用 mock');
+    const next = staging
+      ? (enableTestSheet ? testSheetConfig(syncApiUrl.trim(), syncToken) : { apiUrl: '', token: '' })
+      : { apiUrl: syncApiUrl.trim(), token: syncToken.trim() };
+    savedCredentials.current = await saveCredentials(savedCredentials.current, next);
     if (staging) {
-      if (enableTestSheet) {
-        const value = testSheetConfig(syncApiUrl.trim(), syncToken);
-        await db.settings.put({ key: testSheetKey, value });
-      } else {
-        await db.settings.delete(testSheetKey);
+      setTestSheetEnabled(enableTestSheet);
+      if (!enableTestSheet) {
         edit({ syncApiUrl: '', syncToken: '' });
       }
-      setTestSheetEnabled(enableTestSheet);
-      onDataChange();
-      return;
     }
-    await db.transaction('rw', db.settings, () => db.settings.bulkPut([
-      { key: 'syncApiUrl', value: syncApiUrl.trim() },
-      { key: 'syncToken', value: syncToken.trim() }
-    ]));
     onDataChange();
+    if (!staging && (!next.apiUrl || !next.token)) {
+      return { total: 0, failed: 0, skippedOffline: false };
+    }
+    return onTriggerSync('同步設定後立即同步');
   };
 
   return {

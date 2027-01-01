@@ -1,3 +1,4 @@
+import HeaderBar from './HeaderBar';
 
 import React from 'react';
 import {
@@ -101,7 +102,7 @@ const Calendar: React.FC<CalendarProps> = ({
 
   return (
     <div className="bg-[#1a1c2c] p-4 pt-0 select-none">
-      <div className="mb-3 flex w-full items-center gap-2 px-1">
+      <HeaderBar calendar className="mb-3 flex w-full items-center gap-2 px-1">
         <div className="flex min-w-0 flex-1 items-center justify-between">
           <div className={actionSlotClassName}>
             <button
@@ -195,7 +196,7 @@ const Calendar: React.FC<CalendarProps> = ({
             </div>
           </div>
         </div>
-      </div>
+      </HeaderBar>
 
       <div
         className="relative"

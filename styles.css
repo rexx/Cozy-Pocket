@@ -183,3 +183,42 @@ textarea {
     animation: none;
   }
 }
+
+.channel-header {
+  --header-bg: #42336b;
+  --header-fg: #e2d7fa;
+  position: relative;
+  background: var(--header-bg);
+  color: var(--header-fg);
+}
+
+.channel-header[data-channel="staging"] {
+  --header-bg: #51391d;
+  --header-fg: #eadbc5;
+}
+
+.channel-header :is(h1, button, input, svg) {
+  color: var(--header-fg);
+}
+
+.channel-header > span {
+  bottom: 3px;
+}
+
+/* Extend only the paint into the calendar's side padding and 12px gap. */
+.channel-header[data-calendar] {
+  isolation: isolate;
+}
+
+.channel-header[data-calendar]::before {
+  content: "";
+  position: absolute;
+  inset: 0 -1rem -0.75rem;
+  z-index: -1;
+  background: var(--header-bg);
+  pointer-events: none;
+}
+
+.channel-header[data-calendar] > span {
+  bottom: -11px;
+}

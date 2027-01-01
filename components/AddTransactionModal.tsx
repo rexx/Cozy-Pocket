@@ -1,3 +1,5 @@
+import HistoryValue, { singleLine } from './HistoryValue';
+import type { ReportHistory } from '../services/transactionRevision';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { 
@@ -22,6 +24,7 @@ import { getPaymentMethodIconOrFallback } from './paymentMethodIcons';
 import { GEMINI_API_KEY_SETTING_KEY, getGeminiApiKey } from '../preferences';
 
 const IconMap = categoryIconMap;
+const tagText = (raw?: string) => (raw ?? '').trim().replace(/\s+/g, ' ');
 
 interface ValidationErrors {
   amount?: string;
@@ -147,10 +150,12 @@ interface AddTransactionModalProps {
   onClose: () => void;
   onAdd: (transaction: Omit<Transaction, 'id'>) => Promise<boolean>;
   onUpdate?: (transaction: Transaction) => Promise<boolean>;
-  onDelete?: (id: string) => void;
+  onDelete?: (expected: Transaction) => Promise<void>;
   onDuplicate?: (transaction: Transaction) => void;
   onRetrySyncTransaction?: (id: string) => Promise<void>;
   initialDate: Date;
+  isReportEdit?: boolean;
+  reportHistory?: ReportHistory;
   editingTransaction?: Transaction | null;
   prefilledTransaction?: Omit<Transaction, 'id'> | null;
   syncInfo?: TransactionSyncInfo | null;
@@ -216,6 +221,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onDuplicate,
   onRetrySyncTransaction,
   initialDate, 
+  reportHistory,
+  isReportEdit = !!reportHistory,
   editingTransaction,
   prefilledTransaction,
   syncInfo,
@@ -248,7 +255,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [activeTab, setActiveTab] = useState<ModalTab>(sourceTransaction?.type || '支出');
   const [amount, setAmount] = useState(getInitialAmount());
   const [currency, setCurrency] = useState(sourceTransaction?.currency || 'TWD');
-  const [availableCurrencies, setAvailableCurrencies] = useState<string[]>([...SUPPORTED_CURRENCIES]);
+  const [availableCurrencies, setAvailableCurrencies] = useState<string[]>(reportHistory ? [] : [...SUPPORTED_CURRENCIES]);
   const [isSubView, setIsSubView] = useState(false);
   const [categoryId, setCategoryId] = useState<string | undefined>(sourceTransaction?.categoryId);
   const [subCategoryId, setSubCategoryId] = useState<string | undefined>(sourceTransaction?.subCategoryId);
@@ -268,6 +275,11 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [tagList, setTagList] = useState<string[]>(
     sourceTransaction?.tags ? sourceTransaction.tags.split(/\s+/).filter(t => t.length > 0) : []
   );
+  // The ordinary minute picker and tag chips cannot represent seconds or original spacing.
+  const history = editingTransaction && reportHistory?.before.id === editingTransaction.id &&
+    reportHistory.after.id === editingTransaction.id ? reportHistory : undefined;
+  const [exactTime, setExactTime] = useState(isReportEdit ? editingTransaction?.timestamp : undefined);
+  const [rawTags, setRawTags] = useState(editingTransaction?.tags);
   const [tagInput, setTagInput] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [aiInput, setAiInput] = useState('');
@@ -382,7 +394,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setIsCategoryCollapsed(false);
     setValidationErrors((prev) => ({ ...prev, category: undefined, subCategory: undefined }));
     clearAiField('category');
-    if (!isEditing) {
+    if (!isEditing || isReportEdit) {
       setCategoryId(undefined);
       setSubCategoryId(undefined);
     }
@@ -603,16 +615,19 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (!normalizedAmount || !Number.isFinite(parsedAmount)) {
       nextErrors.amount = '請輸入有效的數字';
     }
-    if (!categoryId) {
+    if (!categoryId || (isReportEdit && (!currentMainCat || (transactionType === '收入' && subCategoryId)))) {
       nextErrors.category = '請選擇類別';
-    } else if (transactionType === '支出' && !subCategoryId) {
+    } else if (transactionType === '支出' && (!subCategoryId || (isReportEdit && !currentSubCategory))) {
       nextErrors.subCategory = '請選擇子類別';
     }
 
     if (Object.keys(nextErrors).length > 0) {
       setValidationErrors(nextErrors);
       setErrorPulseKey((prev) => prev + 1);
-      if (categoryId && transactionType === '支出' && !subCategoryId) {
+      if (nextErrors.category && isReportEdit) {
+        setIsSubView(false);
+        setIsCategoryCollapsed(false);
+      } else if (nextErrors.subCategory) {
         setIsSubView(true);
         setIsCategoryCollapsed(false);
       }
@@ -635,7 +650,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     }
 
     const baseDate = new Date(`${currentDateStr}T${currentTime}`);
-    const timestamp = toEpochSeconds(baseDate.getTime());
+    const timestamp = exactTime ?? toEpochSeconds(baseDate.getTime());
 
     const data: Omit<Transaction, 'id'> = {
       type: transactionType,
@@ -644,12 +659,13 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       categoryId: categoryId!,
       subCategoryId,
       name: name || '',
-      note,
-      merchant,
+      note: isReportEdit && !note && !editingTransaction?.note ? editingTransaction?.note : note,
+      merchant: isReportEdit && !merchant && !editingTransaction?.merchant ? editingTransaction?.merchant : merchant,
       paymentMethod,
       timestamp,
       readableDateTime: formatReadableDateTime(timestamp),
-      tags: joinTags(finalTagList)
+      tags: isReportEdit && finalTagList.join(' ') === tagText(rawTags)
+        ? rawTags : joinTags(finalTagList)
     };
 
     if (isEditing && onUpdate && editingTransaction) {
@@ -672,7 +688,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         icon: 'warning',
       });
       if (confirmed) {
-        onDelete(editingTransaction.id);
+        await onDelete(editingTransaction);
         onClose();
       }
     }
@@ -887,6 +903,57 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     );
   };
 
+  // The editor is initialized from the live row. Neither historical choice is
+  // derived from that row, even when reopening a report after a later edit.
+  const choices = (
+    label: string, value: (tx: Transaction) => string | undefined,
+    apply: (tx: Transaction) => void,
+    available: (tx: Transaction) => boolean = () => true,
+  ) => {
+    if (!history || !editingTransaction) return null;
+    const { before, after } = history;
+    const initial = value(editingTransaction) ?? '';
+    const first = value(before) ?? '';
+    const last = value(after) ?? '';
+    if (first === last && initial === first) return null;
+    return (
+      <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs leading-5 text-slate-300">
+        {(['Before', 'After'] as const).map(side => {
+          const tx = side === 'Before' ? before : after;
+          const text = singleLine(value(tx) || '未填');
+          if (!available(tx)) return <HistoryValue key={side}>{side} {text}（選項未啟用或已失效）</HistoryValue>;
+          return (
+            <HistoryValue key={side}>
+              <button type="button" onClick={() => apply(tx)}
+                aria-label={`套用 ${side} 的${label}`}
+                aria-description={value(tx) || '未填，清除此欄'}
+                onPointerDown={label === 'Tag' ? e => e.preventDefault() : undefined}
+                onMouseDown={label === 'Tag' ? e => e.preventDefault() : undefined}
+                className="min-h-11 text-left text-amber-200 whitespace-pre">
+                <span className="block rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-1">
+                  <b>{side}</b> {text}
+                </span>
+              </button>
+            </HistoryValue>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const categoryPath = (tx: Transaction) => {
+    const category = getCategoryByType(tx.type, tx.categoryId);
+    const sub = category?.subcategories?.find(item => item.id === tx.subCategoryId);
+    return [tx.type, category?.name ?? tx.categoryId, sub?.name ?? tx.subCategoryId].filter(Boolean).join(' ／ ');
+  };
+  const validCategory = (tx: Transaction) => {
+    const category = getCategoryByType(tx.type, tx.categoryId);
+    return !!category && (tx.type === '支出'
+      ? !!category.subcategories?.some(item => item.id === tx.subCategoryId) : !tx.subCategoryId);
+  };
+  const amountText = (tx: Transaction) => String(tx.amount * (tx.type === '支出' ? -1 : 1));
+  const precise = (timestamp: number) => format(toEpochMillis(timestamp), 'yyyy-MM-dd HH:mm:ss');
+
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#1a1c2c] animate-slide-up select-none overflow-hidden text-slate-200">
       <div className="flex-none">
@@ -1092,31 +1159,53 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <button onClick={togglePaymentMethod} className={`bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
-            <PaymentIcon size={16} className="text-gray-500" />
-            <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
-          </button>
-          <div className={`flex items-center bg-[#252538] rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
-            <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-white/10 shrink-0 active:scale-95 transition-transform">
-              <Globe size={14} className="text-gray-500" />
-              <span className="text-[11px] text-gray-300 font-black tracking-widest">{currency}</span>
+        {choices('收支與類別', categoryPath,
+          tx => {
+            setActiveTab(tx.type);
+            setCategoryId(tx.categoryId);
+            setSubCategoryId(tx.subCategoryId);
+            setIsSubView(false);
+            setIsCategoryCollapsed(true);
+            setValidationErrors(prev => ({ amount: prev.amount }));
+          }, validCategory)}
+
+        <div className={history && [getInitialAmount(), amountText(history.before), amountText(history.after)].some(v => v.length > 4) ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
+          <div className="min-w-0">
+            <button onClick={togglePaymentMethod} className={`w-full bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
+              <PaymentIcon size={16} className="text-gray-500" />
+              <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
             </button>
-            <input
-              type="number"
-              step="any"
-              inputMode="decimal"
-              placeholder="0"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                clearAiField('amount');
-                if (validationErrors.amount) {
-                  setValidationErrors((prev) => ({ ...prev, amount: undefined }));
-                }
-              }}
-              className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
-            />
+            {choices('付款方式', tx => tx.paymentMethod,
+              tx => setPaymentMethod(tx.paymentMethod), tx => PAYMENT_METHODS.includes(tx.paymentMethod as PaymentMethod))}
+          </div>
+          <div className="min-w-0">
+            <div className={`flex items-center bg-[#252538] rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
+              <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-white/10 shrink-0 active:scale-95 transition-transform">
+                <Globe size={14} className="text-gray-500" />
+                <span className="text-[11px] text-gray-300 font-black tracking-widest">{currency}</span>
+              </button>
+              <input
+                type="number"
+                step="any"
+                inputMode="decimal"
+                placeholder="0"
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  clearAiField('amount');
+                  if (validationErrors.amount) {
+                    setValidationErrors((prev) => ({ ...prev, amount: undefined }));
+                  }
+                }}
+                className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
+              />
+            </div>
+            {choices('幣別', tx => tx.currency,
+              tx => setCurrency(tx.currency), tx => availableCurrencies.includes(tx.currency))}
+            {choices('金額', amountText, tx => {
+              setAmount(amountText(tx));
+              setValidationErrors(prev => ({ ...prev, amount: undefined }));
+            })}
           </div>
         </div>
 
@@ -1135,6 +1224,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="bg-transparent text-white text-right focus:outline-none w-full font-bold placeholder-gray-700 text-sm ml-2"
               />
             </div>
+            {choices('商家', tx => tx.merchant,
+              tx => setMerchant(tx.merchant ?? ''))}
             <SuggestionChips
               items={merchantSuggestions}
               onSelect={(value) => {
@@ -1157,6 +1248,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="w-full bg-transparent text-right text-sm font-bold focus:outline-none placeholder-gray-600 text-white ml-2"
               />
             </div>
+            {choices('名稱', tx => tx.name,
+              tx => setName(tx.name ?? ''))}
             <SuggestionChips
               items={nameSuggestions}
               onSelect={(value) => {
@@ -1170,18 +1263,24 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
             <CalendarIcon size={16} className="text-gray-500" />
-            <input type="date" value={currentDateStr} onChange={(e) => setCurrentDateStr(e.target.value)} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+            <input type="date" value={currentDateStr} onChange={(e) => { setExactTime(undefined); setCurrentDateStr(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
           </div>
           <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
             <Clock size={16} className="text-gray-500" />
-            <input type="time" value={currentTime} onChange={(e) => setCurrentTime(e.target.value)} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+            <input type="time" value={currentTime} onChange={(e) => { setExactTime(undefined); setCurrentTime(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
           </div>
         </div>
 
+        {choices('日期時間', tx => precise(tx.timestamp), tx => {
+          setExactTime(tx.timestamp);
+          setCurrentDateStr(format(toEpochMillis(tx.timestamp), 'yyyy-MM-dd'));
+          setCurrentTime(format(toEpochMillis(tx.timestamp), 'HH:mm'));
+        })}
+
         <div className="bg-[#252538] rounded-2xl p-4 border border-white/5 shadow-lg transition-all focus-within:border-white/20">
           <div className="flex flex-wrap gap-2 mb-2">
-            {tagList.map(tag => (
-              <span key={tag} className="flex items-center gap-1 bg-cyan-500/10 text-cyan-400 text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20">
+            {tagList.map((tag, index) => (
+              <span key={index + tag} className={`${history ? "max-w-full [overflow-wrap:anywhere]" : ""} flex items-center gap-1 bg-cyan-500/10 text-cyan-400 text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20`}>
                 #{tag}
                 <button onClick={() => removeTag(tag)} className="p-0.5 hover:text-white"><X size={10} /></button>
               </span>
@@ -1200,6 +1299,12 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               className="flex-1 bg-transparent text-sm font-bold focus:outline-none placeholder-gray-600 text-white"
             />
           </div>
+          {choices('Tag', tx => tx.tags,
+            tx => {
+              setRawTags(tx.tags);
+              setTagList(tx.tags?.split(/\s+/).filter(Boolean) ?? []);
+              setTagInput('');
+            })}
           <SuggestionChips
             items={tagSuggestions}
             onSelect={(value) => {
@@ -1224,6 +1329,9 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             className="w-full h-full min-h-[140px] bg-transparent resize-none text-sm focus:outline-none placeholder-gray-700 text-white font-light leading-relaxed"
           />
         </div>
+
+        {choices('備註', tx => tx.note,
+          tx => setNote(tx.note ?? ''))}
 
         {isEditing && (
           <>

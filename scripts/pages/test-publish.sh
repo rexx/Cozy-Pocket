@@ -71,6 +71,27 @@ git -C state diff --exit-code HEAD^ HEAD -- site staged-sha
 git commit -q --allow-empty -m advanced
 git push -q origin main
 deny staging staging ''
+# An automatic staging push may be superseded before resolve or publish. Both
+# paths must succeed without changing remote state or advertising an artifact.
+export GITHUB_STEP_SUMMARY="$base/summary"
+latest=$(git rev-parse HEAD)
+resolved=$(GITHUB_SHA="$latest" GITHUB_EVENT_NAME=push ACTION=staging VALUE='' bash scripts/pages/resolve.sh)
+grep -Fx "sha=$latest" <<<"$resolved"
+[[ "$(GITHUB_EVENT_NAME=push ACTION=staging VALUE='' bash scripts/pages/resolve.sh)" == 'skip=true' ]]
+grep -F 'Skipped superseded staging build' "$GITHUB_STEP_SUMMARY"
+if GITHUB_EVENT_NAME=push ACTION=staging VALUE=unexpected bash scripts/pages/resolve.sh; then exit 1; fi
+git remote set-url origin "$base/missing"
+if GITHUB_EVENT_NAME=push ACTION=staging VALUE='' bash scripts/pages/resolve.sh; then exit 1; fi
+git remote set-url origin "$base/remote"
+: > "$GITHUB_OUTPUT"
+before=$(head_state)
+GITHUB_EVENT_NAME=push run staging staging ''
+[[ "$(head_state)" == "$before" ]]
+[[ "$(cat "$GITHUB_OUTPUT")" == 'skip=true' ]]
+# After a candidate has been pushed, the deploy guard must still reject stale live state.
+if GITHUB_EVENT_NAME=push bash scripts/pages/check-live.sh staging "$SOURCE"; then exit 1; fi
+# A previous failed deployment is still a failure even for a stale push.
+FAIL=$(git --git-dir="$base/remote" show pages-state:run) GITHUB_EVENT_NAME=push deny staging staging ''
 # Poison remote state without allowing Git to materialize it in the next job.
 git -C state update-index --add --cacheinfo "160000,$good,site/preview/pr-3"
 git -C state commit -qm gitlink

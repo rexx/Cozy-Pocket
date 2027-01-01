@@ -1,4 +1,5 @@
-import { storageKey, preview, staging, mockConfig, readTestSheet, testSheetKey } from '../channel';
+import { readCredentials, sameCredentials, SyncConfigChanged, type Credentials as SyncConfig } from './syncCredentialsService';
+import { storageKey } from '../channel';
 import { db } from '../db';
 import {
   PullReport,
@@ -43,11 +44,6 @@ interface PullApiResponse {
   message?: string;
   year?: string;
   items?: PullApiItem[];
-}
-
-interface SyncConfig {
-  apiUrl: string;
-  token: string;
 }
 
 const BATCH_SIZE = 50;
@@ -167,20 +163,21 @@ const updateUploadStatus = async (
 };
 
 const getSyncConfig = async (): Promise<SyncConfig | null> => {
-  if (preview) return mockConfig;
-  if (staging) return readTestSheet((await db.settings.get(testSheetKey))?.value);
-  const [apiUrlSetting, tokenSetting] = await Promise.all([
-    db.settings.get('syncApiUrl'),
-    db.settings.get('syncToken'),
-  ]);
-  const apiUrl = (apiUrlSetting?.value || '').trim();
-  const token = (tokenSetting?.value || '').trim();
+  const config = await readCredentials();
+  return config.apiUrl && config.token ? config : null;
+};
 
-  if (!apiUrl || !token) {
-    return null;
-  }
+// Never hold a transaction across network I/O. Serialize each local commit
+// with credential changes, including the generation check and all row writes.
+const withCurrentConfig = <T>(config: SyncConfig, commit: () => Promise<T>) =>
+  db.transaction('rw', [db.settings, db.transactions, db.pullReports], async () => {
+    if (!sameCredentials(config, await getSyncConfig())) throw new SyncConfigChanged();
+    return commit();
+  });
 
-  return { apiUrl, token };
+const staleResults = (items: Transaction[], error: unknown): SyncResultItem[] => {
+  if (!(error instanceof SyncConfigChanged)) throw error;
+  return items.map(({ id }) => ({ id, status: 'error', message: error.message }));
 };
 
 export const toPayloadItem = (tx: Transaction): SyncPayloadItem => ({
@@ -215,6 +212,7 @@ const hasSamePersistedPayload = (local: Transaction, cloud: Transaction): boolea
 };
 
 interface MockCloudState {
+  seededDemoIds?: string[];
   items: Record<string, SyncPayloadItem>;
 }
 
@@ -380,16 +378,9 @@ const syncCreateItemsToMock = (items: Transaction[]): SyncResultItem[] => {
   return results;
 };
 
-const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
-  const state = readMockCloudState();
+const prepareMockPullFixture = async (year: string, initialIds: Set<string>): Promise<PullApiItem[]> => {
   const timestamp = toEpochSeconds(new Date(Number(year), 0, 12, 12, 30).getTime());
   const updatedAtBase = toEpochMillis(timestamp);
-
-  Object.keys(state.items).forEach((id) => {
-    if (isMockDemoTransactionId(id, year)) {
-      delete state.items[id];
-    }
-  });
 
   const cloudOnlyItems = [
     buildMockTransaction(year, 'cloud-only-lunch', {
@@ -417,7 +408,33 @@ const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
       version: 1,
     }),
   ];
+  // Named, deterministic pairs for the report editor. Only the local mock creates these.
+  const empty = { name: '', merchant: '', tags: '', note: '' };
+  const filled = { name: '野餐便當', merchant: '公園小舖', tags: '午餐 野餐', note: '一起野餐' };
+  const currencyOnly = { name: '僅幣別・午餐', amount: -185 };
+  const reportPairs = [
+    {
+      local: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'TWD' }),
+      cloud: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'USD', version: 2 }),
+    },
+    {
+      local: buildMockTransaction(year, 'report-all-fields', {
+        name: '全欄位・午餐', merchant: '街角便當店', tags: '午餐 外帶', note: '原始支出',
+        timestamp: timestamp + 1, amount: -185,
+      }),
+      cloud: buildMockTransaction(year, 'report-all-fields', {
+        type: '收入', categoryId: 'salary', subCategoryId: undefined,
+        name: '全欄位・薪資', merchant: '星光工作室', tags: '工作 薪資', note: '雲端收入',
+        timestamp: timestamp + 86419, amount: 3200.75, currency: 'USD', paymentMethod: '轉帳', version: 2,
+      }),
+    },
+    ...['report-empty-before', 'report-empty-after'].map((id, i) => ({
+      local: buildMockTransaction(year, id, i ? filled : empty),
+      cloud: buildMockTransaction(year, id, { ...(i ? empty : filled), version: 2 }),
+    })),
+  ];
   const cloudNewerPairs = [
+    ...reportPairs,
     {
       cloud: buildMockTransaction(year, 'cloud-newer-market', {
         name: 'Mock cloud newer market',
@@ -682,45 +699,37 @@ const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
     },
   ];
 
-  [
-    ...cloudOnlyItems,
-    ...cloudNewerPairs.map((pair) => pair.cloud),
-    ...localNewerPairs.map((pair) => pair.cloud),
-    ...unchangedItems,
-    ...sameRevisionMismatchPairs.map((pair) => pair.cloud),
-  ].forEach((tx) => {
-    state.items[tx.id] = toPayloadItem(tx);
-  });
+  // Seed each example once. An ordinary pull must never reset either side
+  // of a conflict or manufacture a deletion by removing an imported row.
+  const pairs = [...cloudNewerPairs, ...localNewerPairs, ...sameRevisionMismatchPairs];
+  const localSeeds = [...pairs.map(p => p.local), ...unchangedItems, ...localOnlyItems];
+  const cloudSeeds = [...cloudOnlyItems, ...pairs.map(p => p.cloud), ...unchangedItems];
+  const localIds = new Set(await db.transactions.toCollection().primaryKeys());
+  const state = readMockCloudState();
+  // On upgrade, a legacy remote fixture may have been deliberately removed locally.
+  const seeded = new Set(state.seededDemoIds ?? Object.keys(state.items).filter(id => isMockDemoTransactionId(id)));
+  const fresh = (id: string) => !seeded.has(id) && !initialIds.has(id) &&
+    !localIds.has(id) && !state.items[id];
+  const additions = localSeeds.filter(tx => fresh(tx.id));
+  for (const tx of cloudSeeds) {
+    if (fresh(tx.id)) state.items[tx.id] = toPayloadItem(tx);
+  }
+
+  // Previously seeded rows missing locally were deleted. Keep the remote
+  // copy intact, but do not reintroduce them on the next demo run.
+  const items = Object.values(state.items).filter(item =>
+    isMockDemoTransactionId(item.id, year) && getItemYear(item) === year &&
+    (!seeded.has(item.id) || localIds.has(item.id) || initialIds.has(item.id)));
+  for (const tx of [...cloudSeeds, ...localSeeds]) seeded.add(tx.id);
+  state.seededDemoIds = [...seeded];
   writeMockCloudState(state);
-
-  await db.transactions.bulkPut([
-    ...cloudNewerPairs.map((pair) => pair.local),
-    ...localNewerPairs.map((pair) => pair.local),
-    ...unchangedItems,
-    ...sameRevisionMismatchPairs.map((pair) => pair.local),
-    ...localOnlyItems,
-  ]);
-  await Promise.all([
-    ...cloudOnlyItems.map((tx) => db.transactions.delete(tx.id)),
-    ...invalidItems.map((item) => db.transactions.delete(String(item.id))),
-  ]);
-
-  return [
-    ...cloudOnlyItems.map(toPayloadItem),
-    ...cloudNewerPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...localNewerPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...unchangedItems.map(toPayloadItem),
-    ...sameRevisionMismatchPairs.map((pair) => toPayloadItem(pair.cloud)),
-    ...invalidItems,
-  ];
-};
-
-const fetchPullItemsFromMock = async (year: string): Promise<{ year: string; items: PullApiItem[] }> => {
-  const fixtureItems = await prepareMockPullFixture(year);
-  return {
-    year,
-    items: fixtureItems,
-  };
+  if (additions.length) {
+    await db.transactions.bulkAdd(additions);
+    // The merge runs in a later transaction. A racing delete must also win
+    // for the local side of a pair that was just created by this pull.
+    for (const tx of additions) initialIds.add(tx.id);
+  }
+  return [...items.map(item => ({ ...item })), ...invalidItems];
 };
 
 const normalizeResults = (
@@ -765,6 +774,8 @@ const syncCreateItemsWithConfig = async (
   items: Transaction[]
 ): Promise<SyncResultItem[]> => {
   if (items.length === 0) return [];
+  // Dispatch immediately after prepareUploadBatch checked credentials and rows
+  // together. Another asynchronous read here would reopen the deletion race.
   if (isMockSyncConfig(config)) {
     return syncCreateItemsToMock(items);
   }
@@ -833,10 +844,12 @@ const syncCreateItemsWithConfig = async (
 
 const fetchPullItemsWithConfig = async (
   config: SyncConfig,
-  year: string
+  year: string,
+  initialIds: Set<string>
 ): Promise<{ year: string; items?: PullApiItem[]; error?: string }> => {
+  if (!sameCredentials(config, await getSyncConfig())) return { year, error: 'Sync settings changed' };
   if (isMockSyncConfig(config)) {
-    return await fetchPullItemsFromMock(year);
+    return withCurrentConfig(config, async () => ({ year, items: await prepareMockPullFixture(year, initialIds) }));
   }
 
   try {
@@ -1024,13 +1037,28 @@ const markFailedEntry = (
   summary.failed += 1;
 };
 
+// Select and mark a single consistent batch before dispatch. Never keep the
+// IndexedDB lock over the network request. ACKs recheck each sent revision.
+const prepareUploadBatch = (config: SyncConfig, candidates: Transaction[]) =>
+  withCurrentConfig(config, async () => {
+    const batch: Transaction[] = [];
+    for (const item of candidates) {
+      // Annual mock fixtures live in the same IndexedDB after an endpoint switch.
+      if (!isMockSyncConfig(config) && isMockDemoTransactionId(item.id)) continue;
+      if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
+    }
+    return batch;
+  });
+
 export const syncCreateItems = async (
   transactions: Transaction[],
-  onProgress?: SyncProgressCallback
+  onProgress?: SyncProgressCallback,
+  expectedConfig?: SyncConfig
 ): Promise<SyncResultItem[]> => {
   const items = transactions.map((tx) => ({ ...tx }));
   const config = await getSyncConfig();
   const total = items.length;
+  if (expectedConfig && !sameCredentials(expectedConfig, config)) return staleResults(items, new SyncConfigChanged());
 
   onProgress?.({
     processed: 0,
@@ -1065,18 +1093,18 @@ export const syncCreateItems = async (
     return offlineResults;
   }
 
-  for (const item of items) await updateUploadStatus(item, 'syncing');
+  let batch: Transaction[];
+  let results: SyncResultItem[];
+  try {
+    batch = await prepareUploadBatch(config, items);
+    results = await syncCreateItemsWithConfig(config, batch);
+    await withCurrentConfig(config, () => applyResultsToLocal(batch, results));
+  } catch (error) {
+    return staleResults(items, error);
+  }
   onProgress?.({
-    processed: 0,
-    total,
-    failed: 0,
-  });
-
-  const results = await syncCreateItemsWithConfig(config, items);
-  await applyResultsToLocal(items, results);
-  onProgress?.({
-    processed: total,
-    total,
+    processed: batch.length,
+    total: batch.length,
     failed: results.filter((result) => result.status === 'error').length,
   });
   return results;
@@ -1104,20 +1132,14 @@ export const syncPendingTransactions = async (
 
   for (let i = 0; i < pending.length; i += BATCH_SIZE) {
     const candidates = pending.slice(i, i + BATCH_SIZE);
-    const batch: Transaction[] = [];
-    // Recheck the whole batch after earlier requests, without holding a lock over fetch.
-    await db.transaction('rw', db.transactions, async () => {
-      for (const item of candidates) {
-        if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
-      }
-    });
-    onProgress?.({
-      processed,
-      total: pending.length,
-      failed,
-    });
-    const batchResults = await syncCreateItemsWithConfig(config, batch);
-    await applyResultsToLocal(batch, batchResults);
+    let batchResults: SyncResultItem[];
+    try {
+      const batch = await prepareUploadBatch(config, candidates);
+      batchResults = await syncCreateItemsWithConfig(config, batch);
+      await withCurrentConfig(config, () => applyResultsToLocal(batch, batchResults));
+    } catch (error) {
+      return allResults.concat(staleResults(pending.slice(i), error));
+    }
     allResults.push(...batchResults);
     processed += candidates.length;
     failed += batchResults.filter((result) => result.status === 'error').length;
@@ -1155,30 +1177,80 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
 
   if (isOffline()) {
     return {
-      report: await persistPullReport(
+      report: await withCurrentConfig(config, () => persistPullReport(
         createPullReportRecord(normalizedYear, summary, entries, 'Device offline')
-      ),
+      )),
     };
   }
 
-  const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear);
+  // Request-local only. A missing ID at apply time may be a concurrent delete.
+  const initialIds = new Set(await db.transactions.toCollection().primaryKeys());
+  const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear, initialIds);
   if (pullResponse.error) {
     return {
-      report: await persistPullReport(
+      report: await withCurrentConfig(config, () => persistPullReport(
         createPullReportRecord(normalizedYear, summary, entries, pullResponse.error)
-      ),
+      )),
     };
   }
 
-  const allLocalTransactions = (await db.transactions.toArray()).filter((tx) => getTransactionYear(tx) === normalizedYear);
-  const localTransactions = isMockSyncConfig(config)
-    ? allLocalTransactions.filter((tx) => isMockDemoTransactionId(tx.id, normalizedYear))
-    : allLocalTransactions;
-  const localById = new Map(localTransactions.map((tx) => [tx.id, tx]));
+  const pushBackItems = await withCurrentConfig(config, () =>
+    mergePullItems(config, normalizedYear, initialIds, pullResponse.items ?? [], summary, entries)
+  );
+
+  if (pushBackItems.length > 0) {
+    const uniquePushBackItems = Array.from(new Map(pushBackItems.map((item) => [item.id, item])).values());
+    const batch = await prepareUploadBatch(config, uniquePushBackItems);
+    const pushResults = await syncCreateItemsWithConfig(config, batch);
+    await withCurrentConfig(config, () => applyResultsToLocal(batch, pushResults));
+
+    const pushResultMap = new Map(pushResults.map((result) => [result.id, result]));
+    for (const entry of entries) {
+      if (entry.action !== 'pushedLocalUpdateToCloud' && entry.action !== 'insertedLocalOnlyToCloud') continue;
+      const result = pushResultMap.get(entry.transactionId);
+      if (!result || result.status === 'error') {
+        if (entry.action === 'pushedLocalUpdateToCloud') {
+          summary.pushedLocalUpdateToCloud -= 1;
+        } else {
+          summary.insertedLocalOnlyToCloud -= 1;
+        }
+        entry.action = 'failed';
+        entry.errorMessage = result?.message || 'Push back failed';
+        entry.reason = 'push_back_failed';
+        summary.failed += 1;
+      } else if (entry.after) {
+        entry.after = {
+          ...entry.after,
+          syncStatus: 'synced',
+          lastSyncError: undefined,
+        };
+      }
+    }
+  }
+
+  const report = createPullReportRecord(normalizedYear, summary, entries);
+  return {
+    report: await withCurrentConfig(config, () => persistPullReport(report)),
+  };
+};
+
+const mergePullItems = async (
+  config: SyncConfig,
+  normalizedYear: string,
+  initialIds: ReadonlySet<string>,
+  items: PullApiItem[],
+  summary: PullReportSummary,
+  entries: PullReportEntry[]
+): Promise<Transaction[]> => {
+  // IDs are global. Only the push-back candidates are scoped to this year.
+  const all = await db.transactions.toArray();
+  const localById = new Map(all.map(tx => [tx.id, tx]));
+  const localTransactions = all.filter(tx => getTransactionYear(tx) === normalizedYear &&
+    (isMockSyncConfig(config) ? isMockDemoTransactionId(tx.id, normalizedYear) : !isMockDemoTransactionId(tx.id)));
   const cloudById = new Map<string, Transaction>();
   const pushBackItems: Transaction[] = [];
 
-  for (const rawItem of pullResponse.items || []) {
+  for (const rawItem of items) {
     summary.fetched += 1;
 
     try {
@@ -1199,6 +1271,11 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
   for (const [transactionId, cloudTx] of cloudById.entries()) {
     const localTx = localById.get(transactionId);
 
+    if (!localTx && initialIds.has(transactionId)) {
+      markFailedEntry(entries, summary, transactionId, 'deleted_during_pull',
+        '拉取期間本機已刪除，本次未重新匯入。', undefined, cloudTx);
+      continue;
+    }
     if (!localTx) {
       const nextTx: Transaction = {
         ...cloudTx,
@@ -1280,6 +1357,11 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
       continue;
     }
 
+    if (getTransactionYear(localTx) !== normalizedYear) {
+      markFailedEntry(entries, summary, transactionId, 'year_conflict',
+        '本機較新且已跨年度，保留本機資料，未向原年度回推。', localTx, cloudTx);
+      continue;
+    }
     const reason = Number(localTx.version || 0) !== Number(cloudTx.version || 0)
       ? 'local_newer_version'
       : 'local_newer_updatedAt';
@@ -1352,37 +1434,5 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
     }
   }
 
-  if (pushBackItems.length > 0) {
-    const uniquePushBackItems = Array.from(new Map(pushBackItems.map((item) => [item.id, item])).values());
-    const pushResults = await syncCreateItemsWithConfig(config, uniquePushBackItems);
-    await applyResultsToLocal(uniquePushBackItems, pushResults);
-
-    const pushResultMap = new Map(pushResults.map((result) => [result.id, result]));
-    for (const entry of entries) {
-      if (entry.action !== 'pushedLocalUpdateToCloud' && entry.action !== 'insertedLocalOnlyToCloud') continue;
-      const result = pushResultMap.get(entry.transactionId);
-      if (!result || result.status === 'error') {
-        if (entry.action === 'pushedLocalUpdateToCloud') {
-          summary.pushedLocalUpdateToCloud -= 1;
-        } else {
-          summary.insertedLocalOnlyToCloud -= 1;
-        }
-        entry.action = 'failed';
-        entry.errorMessage = result?.message || 'Push back failed';
-        entry.reason = 'push_back_failed';
-        summary.failed += 1;
-      } else if (entry.after) {
-        entry.after = {
-          ...entry.after,
-          syncStatus: 'synced',
-          lastSyncError: undefined,
-        };
-      }
-    }
-  }
-
-  const report = createPullReportRecord(normalizedYear, summary, entries);
-  return {
-    report: await persistPullReport(report),
-  };
+  return pushBackItems;
 };

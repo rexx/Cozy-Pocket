@@ -10,7 +10,7 @@ import { commitCsvImport } from '../services/csvImportService';
 vi.mock('../db', () => ({
   db: {
     transaction: vi.fn((_mode, _table, run) => run()),
-    settings: { get: async () => undefined, bulkGet: async keys => keys.map(() => undefined), bulkPut: async () => {} },
+    settings: { bulkGet: async () => [], get: async () => undefined, bulkPut: async () => {} },
     transactions: { count: async () => 1, toArray: async () => rows, bulkPut: async updated => { rows = updated; } },
     pullReports: { orderBy: () => ({ reverse: () => ({ toArray: async () => [] }) }) },
   },
@@ -40,6 +40,7 @@ beforeEach(async () => {
   history.replaceState({ view: 'settings-import-export' }, '');
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () => root.render(<App />));
+  await act(async () => vi.dynamicImportSettled()); // Wait for the lazy settings page before using its controls.
   act(() => { vi.runOnlyPendingTimers(); }); // Let the empty startup sync finish its own hide timer.
 });
 
