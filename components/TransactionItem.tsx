@@ -1,4 +1,4 @@
-
+import HistoryValue, { singleLine } from './HistoryValue';
 import React from 'react';
 import { PaymentMethodDisplayMode, Transaction } from '../types';
 import { CATEGORIES, formatCurrencyAmount, getCurrencyDisplay } from '../constants';
@@ -64,13 +64,15 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
 
   const highlight = (key: keyof Transaction, value: string, showLabel = false) => {
     const label = highlights?.[key];
-    if (!label) return value;
-    return (
+    const text = wrapContent ? singleLine(value) : value;
+    const content = !label ? text : (
       <mark title={label} className="rounded bg-amber-300/15 text-amber-200 underline decoration-dotted underline-offset-2 box-decoration-clone">
         {(showLabel || !value) && <span>{label}：</span>}
-        {value || '未填'}
+        {text || '未填'}
       </mark>
     );
+    return wrapContent && ['name', 'merchant', 'note', 'tags', 'paymentMethod'].includes(key)
+      ? <HistoryValue>{content}</HistoryValue> : content;
   };
 
   const titleKey = transaction.name ? 'name' : transaction.merchant ? 'merchant'
@@ -211,7 +213,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
                 key={`${tag}-${index}`}
                 className={`max-w-full text-[10px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 font-bold border border-white/5 ${textFit}`}
               >
-                {comparedTags?.has(tag) ? '#' + tag : highlight('tags', '#' + tag)}
+                {comparedTags?.has(tag) ? <HistoryValue>#{tag}</HistoryValue> : highlight('tags', '#' + tag)}
               </span>
             ))}
           </div>

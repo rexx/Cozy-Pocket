@@ -156,3 +156,39 @@ test.each([{ categoryId: 'salary' }, { subCategoryId: 'taxi' },
   await save();
   expect(update).not.toHaveBeenCalled();
 });
+
+test('a currency-only pair offers only currency choices, with no conversion or opening copy', async () => {
+  const after = { ...live, amount: -185, currency: 'USD' };
+  const before = { ...after, currency: 'TWD' };
+  await act(async () => root.render(<AddTransactionModal editingTransaction={after} reportHistory={{before, after}}
+    initialDate={new Date()} suggestions={{ merchants: [], names: [], tags: [] }}
+    onClose={close} onUpdate={update} />));
+  expect(button('金額')).toBeNull();
+  expect(document.body.textContent).not.toContain('開啟時');
+  expect(document.querySelectorAll('[aria-label^="套用"]').length).toBe(1); // TWD disabled in this profile
+  await save();
+  expect(update.mock.calls[0][0]).toMatchObject({ amount: -185, currency: 'USD' });
+});
+
+test('dragging a long history chip does not apply it, but keyboard activation still works', async () => {
+  const merchant = 'Long shop '.repeat(24);
+  await open({ ...old, merchant });
+  const chip = button('商家');
+  const input = document.querySelector('[placeholder=商家]');
+  for (const [type, clientX] of [['pointerdown', 90], ['pointermove', 10], ['click', 10]]) {
+    await act(async () => chip.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX, detail: 1 })));
+  }
+  expect(input.value).toBe(live.merchant);
+  await click(chip);
+  expect(input.value).toBe(merchant);
+  expect(document.body.textContent).not.toContain('開啟時');
+});
+
+test('single-line previews distinguish line breaks and apply raw notes', async () => {
+  const note = 'A\nB  C';
+  await open({ ...old, note });
+  expect(button('備註').textContent).toContain('A↵B  C');
+  await click(button('備註'));
+  await save();
+  expect(update.mock.calls[0][0].note).toBe(note);
+});

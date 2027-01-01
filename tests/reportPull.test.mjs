@@ -118,6 +118,10 @@ test('annual mock covers all fields and both empty directions without leaking fi
   const pair = name => reportHistory(report.entries.find(e => e.transactionId.endsWith('report-' + name)));
   const { before, after } = pair('all-fields');
   expect(changedFields(before, after)).toHaveLength(11);
+  const currency = pair('currency-only');
+  expect(currency.before).toMatchObject({ amount: -185, currency: 'TWD' });
+  expect(currency.after).toMatchObject({ amount: -185, currency: 'USD' });
+  expect(changedFields(currency.before, currency.after).map(change => change.key)).toEqual(['currency']);
   for (const side of ['before', 'after']) {
     const history = pair('empty-' + side);
     for (const field of ['merchant', 'note', 'tags', 'name']) {

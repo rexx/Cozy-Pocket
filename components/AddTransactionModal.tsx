@@ -1,3 +1,4 @@
+import HistoryValue, { singleLine } from './HistoryValue';
 import type { ReportHistory } from '../services/transactionRevision';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
@@ -916,29 +917,27 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const last = value(after) ?? '';
     if (first === last && initial === first) return null;
     return (
-      <div className="mt-1 min-w-0 text-xs leading-5 text-slate-300 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {(!selected(editingTransaction) || label === '日期時間' ||
-          (initial.length > 8 && ['名稱', '商家'].includes(label))) && <div>開啟時 {initial || '未填'}</div>}
-        <div className="flex flex-wrap gap-x-2">
-          {(['Before', 'After'] as const).map(side => {
-            const tx = side === 'Before' ? before : after;
-            const text = value(tx) || '未填';
-            if (!available(tx)) return <p key={side}>{side} {text}（選項未啟用或已失效）</p>;
-            const active = selected(tx);
-            return (
-              <button key={side} type="button" onClick={() => apply(tx)} disabled={active}
+      <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs leading-5 text-slate-300">
+        {(['Before', 'After'] as const).map(side => {
+          const tx = side === 'Before' ? before : after;
+          const text = singleLine(value(tx) || '未填');
+          if (!available(tx)) return <HistoryValue key={side}>{side} {text}（選項未啟用或已失效）</HistoryValue>;
+          const active = selected(tx);
+          return (
+            <HistoryValue key={side}>
+              <button type="button" onClick={() => apply(tx)} disabled={active}
                 aria-label={`套用 ${side} 的${label}`} aria-pressed={active}
                 aria-description={value(tx) || '未填，清除此欄'}
                 onPointerDown={label === 'Tag' ? e => e.preventDefault() : undefined}
                 onMouseDown={label === 'Tag' ? e => e.preventDefault() : undefined}
-                className="min-h-11 max-w-full text-left text-amber-200 disabled:text-slate-300 whitespace-pre-wrap">
+                className="min-h-11 text-left text-amber-200 disabled:text-slate-300 whitespace-pre">
                 <span className="block rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-1">
                   <b>{active && '✓ '}{side}</b> {text}
                 </span>
               </button>
-            );
-          })}
-        </div>
+            </HistoryValue>
+          );
+        })}
       </div>
     );
   };

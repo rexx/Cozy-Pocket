@@ -411,7 +411,12 @@ const prepareMockPullFixture = async (year: string, initialIds: Set<string>): Pr
   // Named, deterministic pairs for the report editor. Only the local mock creates these.
   const empty = { name: '', merchant: '', tags: '', note: '' };
   const filled = { name: '野餐便當', merchant: '公園小舖', tags: '午餐 野餐', note: '一起野餐' };
+  const currencyOnly = { name: '僅幣別・午餐', amount: -185 };
   const reportPairs = [
+    {
+      local: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'TWD' }),
+      cloud: buildMockTransaction(year, 'report-currency-only', { ...currencyOnly, currency: 'USD', version: 2 }),
+    },
     {
       local: buildMockTransaction(year, 'report-all-fields', {
         name: '全欄位・午餐', merchant: '街角便當店', tags: '午餐 外帶', note: '原始支出',
