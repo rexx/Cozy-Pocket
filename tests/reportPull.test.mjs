@@ -139,3 +139,53 @@ test('annual mock covers all fields and both empty directions without leaking fi
   expect(fetch).toHaveBeenCalledTimes(1);
   expect((await db.transactions.get(after.id)).syncStatus).toBe('pending');
 });
+
+test('recurring annual mock preserves a conflicting v99, imported rows and deliberate deletions', async () => {
+  let store = '{"items":{}}';
+  vi.stubGlobal('localStorage', { getItem: () => store, setItem: (_, value) => { store = value; } });
+  await db.settings.bulkPut(file('mock://cloud-sync').settings);
+  const pull = async () => (await pullTransactionsFromCloud('2025')).report.entries;
+  const first = await pull();
+  const id = 'mock-demo-2025-report-all-fields';
+  const row = await db.transactions.get(id);
+  const edit = await saveRevision(row, { ...row, merchant: 'local v3' });
+  expect(edit.version).toBe(3);
+  const cloud = JSON.parse(store);
+  const remote = { ...cloud.items[id], merchant: 'remote v99', version: 99 };
+  cloud.items[id] = remote;
+  store = JSON.stringify(cloud);
+  expect(await syncCreateItems([edit])).toMatchObject([{ status: 'error', message: 'Mock conflict: stale version' }]);
+  const imported = first.filter(e => e.action === 'insertedFromCloud');
+  expect(imported).toHaveLength(2);
+  const second = await pull();
+  expect(JSON.parse(store).items[id]).toEqual(remote);
+  expect(await db.transactions.get(id)).toMatchObject({ version: 99, merchant: remote.merchant });
+  expect(second.some(e => e.reason === 'deleted_during_pull')).toBe(false);
+  for (const entry of imported) {
+    expect(second.find(e => e.transactionId === entry.transactionId)?.action).toBe('unchanged');
+    await db.transactions.delete(entry.transactionId);
+  }
+  await db.transactions.delete(id);
+  await pull();
+  for (const key of [id, ...imported.map(e => e.transactionId)]) expect(await db.transactions.get(key)).toBeUndefined();
+  expect(JSON.parse(store).items[id]).toEqual(remote);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test('a deletion after mock seeding and before merge wins even on the first pull', async () => {
+  let store = '{"items":{}}';
+  vi.stubGlobal('localStorage', { getItem: () => store, setItem: (_, value) => { store = value; } });
+  await db.settings.bulkPut(file('mock://cloud-sync').settings);
+  const id = 'mock-demo-2025-report-all-fields';
+  const transaction = db.transaction.bind(db);
+  const spy = vi.spyOn(db, 'transaction').mockImplementation(async (...args) => {
+    const result = await transaction(...args);
+    if (result?.items?.some(item => item.id === id)) await db.transactions.delete(id);
+    return result;
+  });
+  try {
+    const { report } = await pullTransactionsFromCloud('2025');
+    expect(report.entries.find(e => e.transactionId === id)?.reason).toBe('deleted_during_pull');
+    expect(await db.transactions.get(id)).toBeUndefined();
+  } finally { spy.mockRestore(); }
+});

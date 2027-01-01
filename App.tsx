@@ -894,6 +894,7 @@ const App: React.FC = () => {
   const transactionModalProps = {
     initialDate: selectedDate,
     editingTransaction,
+    isReportEdit: !!reportContext,
     reportHistory: reportContext?.history,
     prefilledTransaction,
     onClose: closeTransactionModal,

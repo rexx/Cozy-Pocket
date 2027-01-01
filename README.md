@@ -47,7 +47,7 @@ Sync Token: mock-token
 
 mock cloud 會保存在瀏覽器 `localStorage`，支援 `create` upsert 與按年份 `get` 讀取，不需要先部署 Google Apps Script。
 
-年度 mock 同步包含 report-all-fields（全欄位）、report-empty-before 與 report-empty-after（空值雙向）三組交易。mock-demo- 為合成交易保留前綴，這些交易只會上傳至 mock。
+年度 mock 同步包含 report-all-fields（全欄位）、report-empty-before 與 report-empty-after（空值雙向）三組交易。mock-demo- 為合成交易保留前綴，這些交易只會上傳至 mock。首次同步補齊示範資料，之後依版本與內容同步，不會重設已編輯的示範交易。舊版已有的遠端示範 ID 若本機缺少，會視為曾刪除。要重看初始案例，請用新的隔離瀏覽器設定檔。
 
 完整規格請見：[Cloud Sync Specification](docs/cloud-sync-specification.md)
 

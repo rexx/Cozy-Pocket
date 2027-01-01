@@ -153,6 +153,7 @@ interface AddTransactionModalProps {
   onDuplicate?: (transaction: Transaction) => void;
   onRetrySyncTransaction?: (id: string) => Promise<void>;
   initialDate: Date;
+  isReportEdit?: boolean;
   reportHistory?: ReportHistory;
   editingTransaction?: Transaction | null;
   prefilledTransaction?: Omit<Transaction, 'id'> | null;
@@ -220,6 +221,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   onRetrySyncTransaction,
   initialDate, 
   reportHistory,
+  isReportEdit = !!reportHistory,
   editingTransaction,
   prefilledTransaction,
   syncInfo,
@@ -275,7 +277,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   // The ordinary minute picker and tag chips cannot represent seconds or original spacing.
   const history = editingTransaction && reportHistory?.before.id === editingTransaction.id &&
     reportHistory.after.id === editingTransaction.id ? reportHistory : undefined;
-  const [exactTime, setExactTime] = useState(history ? editingTransaction?.timestamp : undefined);
+  const [exactTime, setExactTime] = useState(isReportEdit ? editingTransaction?.timestamp : undefined);
   const [rawTags, setRawTags] = useState(editingTransaction?.tags);
   const [tagInput, setTagInput] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
@@ -391,7 +393,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setIsCategoryCollapsed(false);
     setValidationErrors((prev) => ({ ...prev, category: undefined, subCategory: undefined }));
     clearAiField('category');
-    if (!isEditing || history) {
+    if (!isEditing || isReportEdit) {
       setCategoryId(undefined);
       setSubCategoryId(undefined);
     }
@@ -612,16 +614,19 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (!normalizedAmount || !Number.isFinite(parsedAmount)) {
       nextErrors.amount = '請輸入有效的數字';
     }
-    if (!categoryId) {
+    if (!categoryId || (isReportEdit && (!currentMainCat || (transactionType === '收入' && subCategoryId)))) {
       nextErrors.category = '請選擇類別';
-    } else if (transactionType === '支出' && !subCategoryId) {
+    } else if (transactionType === '支出' && (!subCategoryId || (isReportEdit && !currentSubCategory))) {
       nextErrors.subCategory = '請選擇子類別';
     }
 
     if (Object.keys(nextErrors).length > 0) {
       setValidationErrors(nextErrors);
       setErrorPulseKey((prev) => prev + 1);
-      if (categoryId && transactionType === '支出' && !subCategoryId) {
+      if (nextErrors.category && isReportEdit) {
+        setIsSubView(false);
+        setIsCategoryCollapsed(false);
+      } else if (nextErrors.subCategory) {
         setIsSubView(true);
         setIsCategoryCollapsed(false);
       }
@@ -653,12 +658,12 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       categoryId: categoryId!,
       subCategoryId,
       name: name || '',
-      note: history && !note && !editingTransaction?.note ? editingTransaction?.note : note,
-      merchant: history && !merchant && !editingTransaction?.merchant ? editingTransaction?.merchant : merchant,
+      note: isReportEdit && !note && !editingTransaction?.note ? editingTransaction?.note : note,
+      merchant: isReportEdit && !merchant && !editingTransaction?.merchant ? editingTransaction?.merchant : merchant,
       paymentMethod,
       timestamp,
       readableDateTime: formatReadableDateTime(timestamp),
-      tags: history && finalTagList.join(' ') === tagText(rawTags)
+      tags: isReportEdit && finalTagList.join(' ') === tagText(rawTags)
         ? rawTags : joinTags(finalTagList)
     };
 

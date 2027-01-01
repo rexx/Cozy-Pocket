@@ -119,3 +119,40 @@ test('historical After stays independent of a newer live baseline across repeate
   expect(update.mock.calls[0][0]).toMatchObject({ merchant: 'Cloud', name: '', timestamp: after.timestamp,
     tags: old.tags, paymentMethod: old.paymentMethod, id: live.id });
 });
+
+async function openSingle(tx = live) {
+  await act(async () => root.render(<AddTransactionModal editingTransaction={tx} isReportEdit
+    initialDate={new Date()} suggestions={{ merchants: [], names: [], tags: [] }}
+    onClose={close} onUpdate={update} />));
+}
+const byText = text => Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes(text));
+
+test('a report without a pair preserves exact time and untouched raw tags on a merchant edit', async () => {
+  await openSingle();
+  expect(button('商家')).toBeNull();
+  const input = document.querySelector('[placeholder=商家]');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Only edit');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await save();
+  expect(update.mock.calls[0][0]).toMatchObject({ merchant: 'Only edit', timestamp: 1735722019, tags: 'z  a' });
+});
+
+test('switching type from a single report row requires a new category', async () => {
+  await openSingle();
+  await click(byText('其他飲食'));
+  await click(byText('收入'));
+  await save();
+  expect(update).not.toHaveBeenCalled();
+  await click(byText('薪資'));
+  await save();
+  expect(update.mock.calls[0][0]).toMatchObject({ type: '收入', categoryId: 'salary', subCategoryId: undefined });
+});
+
+test.each([{ categoryId: 'salary' }, { subCategoryId: 'taxi' },
+  { type: '收入', categoryId: 'salary', subCategoryId: 'lunch' }])('invalid report classification %j cannot save', async patch => {
+  await openSingle({ ...live, ...patch });
+  await save();
+  expect(update).not.toHaveBeenCalled();
+});
