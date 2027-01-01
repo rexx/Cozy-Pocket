@@ -1,8 +1,7 @@
-import { readCredentials, saveCredentials, type Credentials } from '../services/syncCredentialsService';
 import type { Reviewed } from '../services/managementWriteService';
-import { channel, clearLocalKeys, staging, preview, mockConfig, testSheetConfig } from '../channel';
+import { channel, clearLocalKeys } from '../channel';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Wrench,
   ArrowLeft,
@@ -15,10 +14,11 @@ import {
   Tags,
   type LucideIcon,
 } from 'lucide-react';
-import { PaymentMethodDisplayMode, PullReport, SyncOutcome, Transaction } from '../types';
+import { PullReport, SyncOutcome, Transaction } from '../types';
 import { db } from '../db';
 import { format } from 'date-fns';
-import { SUPPORTED_CURRENCIES, getEnabledCurrencies, getPreferredCurrency } from '../constants';
+import type { AppPreferences } from '../services/appPreferences';
+import { useSettingsData } from './settings/useSettingsData';
 import PageHeader from './PageHeader';
 import { TagReplacementPreview, TagUsageSummary } from '../services/tagService';
 import { MerchantRenamePreview, MerchantUsageSummary } from '../services/merchantService';
@@ -32,7 +32,6 @@ import MerchantManagementSection from './settings/MerchantManagementSection';
 import ImportExportSection, { type ImportCommitResult } from './settings/ImportExportSection';
 import DangerZoneSection from './settings/DangerZoneSection';
 import { SETTINGS_SECTION_COPY } from './settings/settingsSectionCopy';
-import { GEMINI_API_KEY_SETTING_KEY, PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY, HOME_NAV_ARROWS_VISIBLE_SETTING_KEY, ERROR_BANNER_VISIBLE_SETTING_KEY, getGeminiApiKey } from '../preferences';
 
 export type SettingsSectionPage = keyof typeof SETTINGS_SECTION_COPY;
 
@@ -56,12 +55,8 @@ interface SettingsPageProps {
   pullYearOptions: string[];
   onNotify: (message: string) => void;
   isOffline: boolean;
-  paymentMethodDisplayMode: PaymentMethodDisplayMode;
-  onPaymentMethodDisplayModeChange: (mode: PaymentMethodDisplayMode) => void;
-  homeNavArrowsVisible: boolean;
-  onHomeNavArrowsVisibleChange: (visible: boolean) => void;
-  errorBannerVisible: boolean;
-  onErrorBannerVisibleChange: (visible: boolean) => void;
+  preferences: AppPreferences;
+  onPreferencesChange: (changes: Partial<AppPreferences>) => void;
   tagSummaries: TagUsageSummary[];
   merchantTransactionsSource: readonly Transaction[];
   merchantSummaries: MerchantUsageSummary[];
@@ -115,12 +110,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   pullYearOptions,
   onNotify,
   isOffline,
-  paymentMethodDisplayMode,
-  onPaymentMethodDisplayModeChange,
-  homeNavArrowsVisible,
-  onHomeNavArrowsVisibleChange,
-  errorBannerVisible,
-  onErrorBannerVisibleChange,
+  preferences, onPreferencesChange,
   tagSummaries,
   merchantTransactionsSource,
   merchantSummaries,
@@ -133,114 +123,11 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   onGetMerchantTransactions,
   onMerchantTransactionClick,
 }) => {
-  const [defaultCurrency, setDefaultCurrency] = useState('TWD');
-  const [enabledCurrencies, setEnabledCurrencies] = useState<string[]>([...SUPPORTED_CURRENCIES]);
-  const [geminiApiKeyInput, setGeminiApiKeyInput] = useState('');
-  const [hasGeminiApiKey, setHasGeminiApiKey] = useState(false);
-  const savedCredentials = React.useRef<Credentials | null>(null);
-  const [syncApiUrl, setSyncApiUrl] = useState('');
-  const [syncToken, setSyncToken] = useState('');
-  const [testSheetEnabled, setTestSheetEnabled] = useState(false);
-
-  useEffect(() => {
-    Promise.all([
-      db.settings.get('defaultCurrency'),
-      db.settings.get('enabledCurrencies'),
-      db.settings.get(GEMINI_API_KEY_SETTING_KEY),
-      readCredentials()
-    ]).then(([currencySetting, enabledCurrenciesSetting, geminiApiKeySetting, credentials]) => {
-      const nextEnabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
-      const savedGeminiApiKey = getGeminiApiKey(geminiApiKeySetting?.value);
-      setEnabledCurrencies(nextEnabledCurrencies);
-      setDefaultCurrency(getPreferredCurrency(currencySetting?.value, nextEnabledCurrencies));
-      setGeminiApiKeyInput(savedGeminiApiKey);
-      setHasGeminiApiKey(savedGeminiApiKey.length > 0);
-      savedCredentials.current = credentials;
-      if (channel && credentials.apiUrl === mockConfig.apiUrl) return;
-      setTestSheetEnabled(staging);
-      setSyncApiUrl(credentials.apiUrl);
-      setSyncToken(credentials.token);
-    });
-  }, []);
-
-  const handleDefaultCurrencyChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newVal = e.target.value;
-    setDefaultCurrency(newVal);
-    await db.settings.put({ key: 'defaultCurrency', value: newVal });
-    onDataChange();
-  };
-
-  const handleEnabledCurrencyToggle = async (currency: string) => {
-    const isEnabled = enabledCurrencies.includes(currency);
-    // Defensive invariant: never disable the last currency. The user-facing
-    // warning for this case lives in PreferencesSection.
-    if (isEnabled && enabledCurrencies.length === 1) return;
-
-    const nextEnabledCurrencies = isEnabled
-      ? enabledCurrencies.filter((item) => item !== currency)
-      : SUPPORTED_CURRENCIES.filter((item) => item === currency || enabledCurrencies.includes(item));
-    const nextDefaultCurrency = getPreferredCurrency(defaultCurrency, nextEnabledCurrencies);
-
-    setEnabledCurrencies(nextEnabledCurrencies);
-    setDefaultCurrency(nextDefaultCurrency);
-
-    await db.settings.bulkPut([
-      { key: 'enabledCurrencies', value: nextEnabledCurrencies },
-      { key: 'defaultCurrency', value: nextDefaultCurrency }
-    ]);
-    onDataChange();
-  };
-
-  const handlePaymentMethodDisplayModeChange = async (mode: PaymentMethodDisplayMode) => {
-    onPaymentMethodDisplayModeChange(mode);
-    await db.settings.put({ key: PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY, value: mode });
-    onDataChange();
-  };
-
-  const handleHomeNavArrowsVisibleChange = async (visible: boolean) => {
-    onHomeNavArrowsVisibleChange(visible);
-    await db.settings.put({ key: HOME_NAV_ARROWS_VISIBLE_SETTING_KEY, value: visible });
-    onDataChange();
-  };
-
-  const handleErrorBannerVisibleChange = async (visible: boolean) => {
-    onErrorBannerVisibleChange(visible);
-    await db.settings.put({ key: ERROR_BANNER_VISIBLE_SETTING_KEY, value: visible });
-    onDataChange();
-  };
-
-  const saveGeminiApiKey = async (): Promise<void> => {
-    const trimmedApiKey = geminiApiKeyInput.trim();
-    if (trimmedApiKey) {
-      await db.settings.put({ key: GEMINI_API_KEY_SETTING_KEY, value: trimmedApiKey });
-    } else {
-      await db.settings.delete(GEMINI_API_KEY_SETTING_KEY);
-    }
-    setGeminiApiKeyInput(trimmedApiKey);
-    setHasGeminiApiKey(trimmedApiKey.length > 0);
-    onNotify(trimmedApiKey ? 'AI 設定已儲存' : 'AI 設定已清除');
-    onDataChange();
-  };
-
-  const saveSyncConfig = async (enableTestSheet: boolean): Promise<SyncOutcome> => {
-    if (preview) throw new Error('PR 預覽僅使用 mock');
-    const next = staging
-      ? (enableTestSheet ? testSheetConfig(syncApiUrl.trim(), syncToken) : { apiUrl: '', token: '' })
-      : { apiUrl: syncApiUrl.trim(), token: syncToken.trim() };
-    savedCredentials.current = await saveCredentials(savedCredentials.current, next);
-    if (staging) {
-      setTestSheetEnabled(enableTestSheet);
-      if (!enableTestSheet) {
-        setSyncApiUrl('');
-        setSyncToken('');
-      }
-    }
-    onDataChange();
-    if (!staging && (!next.apiUrl || !next.token)) {
-      return { total: 0, failed: 0, skippedOffline: false };
-    }
-    return onTriggerSync('同步設定後立即同步');
-  };
+  const { defaultCurrency, enabledCurrencies, paymentMethodDisplayMode } = preferences;
+  const {
+    geminiApiKeyInput, setGeminiApiKeyInput, hasGeminiApiKey,
+    syncApiUrl, setSyncApiUrl, syncToken, setSyncToken, testSheetEnabled, saveGeminiApiKey, saveSyncConfig,
+  } = useSettingsData(onDataChange, onNotify, onTriggerSync);
 
   const exportToCSV = async (): Promise<void> => {
     const transactions = await db.transactions.toArray();
@@ -391,16 +278,9 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       case 'preferences':
         return (
           <PreferencesSection
-            defaultCurrency={defaultCurrency}
-            enabledCurrencies={enabledCurrencies}
-            paymentMethodDisplayMode={paymentMethodDisplayMode}
-            homeNavArrowsVisible={homeNavArrowsVisible}
-            errorBannerVisible={errorBannerVisible}
-            onDefaultCurrencyChange={handleDefaultCurrencyChange}
-            onEnabledCurrencyToggle={(currency) => void handleEnabledCurrencyToggle(currency)}
-            onPaymentMethodDisplayModeChange={(mode) => void handlePaymentMethodDisplayModeChange(mode)}
-            onHomeNavArrowsVisibleChange={(visible) => void handleHomeNavArrowsVisibleChange(visible)}
-            onErrorBannerVisibleChange={(visible) => void handleErrorBannerVisibleChange(visible)}
+            preferences={preferences}
+            onSaveError={onDataChange}
+            onPreferencesChange={onPreferencesChange}
             onNotify={onNotify}
           />
         );
@@ -412,6 +292,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             hasGeminiApiKey={hasGeminiApiKey}
             isOffline={isOffline}
             onGeminiApiKeyInputChange={setGeminiApiKeyInput}
+            onNotify={onNotify}
             onSaveGeminiApiKey={saveGeminiApiKey}
           />
         );

@@ -4,6 +4,8 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
 import { db } from '../db';
+import { initialPreferences } from '../services/appPreferences';
+import { restoreSettingsBackup } from '../services/settingsBackupService';
 import SettingsPage from '../components/SettingsPage';
 import { syncPendingTransactions } from '../services/cloudSyncService';
 import { readCredentials } from '../services/syncCredentialsService';
@@ -38,7 +40,7 @@ test('editing only the endpoint disables sync until a fresh token is entered', a
     const results = await syncPendingTransactions();
     return { total: results.length, failed: 0, skippedOffline: false };
   };
-  await act(async () => root.render(<SettingsPage section="sync" tagSummaries={[]} merchantSummaries={[]}
+  await act(async () => root.render(<SettingsPage preferences={initialPreferences} section="sync" tagSummaries={[]} merchantSummaries={[]}
     pullYearOptions={[]} onDataChange={() => {}} onNotify={notify} onTriggerSync={trigger} />));
   const token = document.querySelector('input[type=password]');
   const save = async () => {
@@ -48,7 +50,7 @@ test('editing only the endpoint disables sync until a fresh token is entered', a
       await vi.waitFor(() => expect(notify).toHaveBeenCalled());
     });
   };
-  await act(async () => { await db.settings.toArray(); });
+  await act(async () => { await db.transaction('rw', db.settings, () => db.settings.count()); });
   expect(token.value).toBe('old');
   change(document.querySelector('input[type=text]'), 'https://new.invalid');
   expect(token.value).toBe('');
@@ -64,4 +66,50 @@ test('editing only the endpoint disables sync until a fresh token is entered', a
   change(token, 'rotated');
   await save();
   expect((await readCredentials()).token).toBe('rotated');
+});
+
+test('a draft survives section changes but cannot overwrite an A-B-A backup restore', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLElement.prototype.scrollTo = vi.fn();
+  await db.open();
+  const backup = apiUrl => ({ schemaVersion: 1, settings: [
+    { key: 'syncApiUrl', value: apiUrl }, { key: 'syncToken', value: 'fixture' },
+  ] });
+  await restoreSettingsBackup(backup('mock://cloud-sync'));
+  const opened = await readCredentials();
+  const trigger = vi.fn();
+  const notify = vi.fn();
+  const show = async section => {
+    await act(async () => root.render(<SettingsPage preferences={initialPreferences} section={section}
+      tagSummaries={[]} merchantSummaries={[]} pullYearOptions={[]} onDataChange={() => {}}
+      onNotify={notify} onTriggerSync={trigger} />));
+    await act(async () => { await db.transaction('rw', db.settings, () => db.settings.count()); });
+  };
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  const token = () => document.querySelector('input[type=password]');
+  await show('sync');
+  expect(token().value).toBe('fixture');
+  change(token(), 'draft');
+  await show('preferences');
+  await restoreSettingsBackup(backup('https://other.invalid'));
+  await restoreSettingsBackup(backup('mock://cloud-sync'));
+  const current = await readCredentials();
+  expect(current.generation).not.toBe(opened.generation);
+  await show('sync');
+  expect(token().value).toBe('draft');
+  await act(async () => {
+    [...document.querySelectorAll('button')].find(b => b.textContent.includes('儲存同步設定')).click();
+    await db.transaction('rw', db.settings, () => db.settings.count());
+  });
+  await vi.waitFor(async () => {
+    await act(async () => { await db.transaction('rw', db.settings, () => db.settings.count()); });
+    expect(document.body.textContent).toContain('同步設定已變更');
+  });
+  expect(trigger).not.toHaveBeenCalled();
+  expect(await readCredentials()).toEqual(current);
+  expect(token().value).toBe('draft');
+  act(() => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await show('sync');
+  expect(token().value).toBe('fixture');
 });

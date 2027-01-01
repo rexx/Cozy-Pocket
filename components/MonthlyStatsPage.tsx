@@ -29,6 +29,12 @@ type StatsPeriodMode = 'month' | 'year';
 type StatsSortMode = 'latest' | 'amount-desc';
 type StatsViewMode = 'summary' | 'trend';
 
+const filterButtonClassName = (selected: boolean) =>
+  `shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${selected
+    ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+    : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
+  }`;
+
 const TREND_MONTH_COUNT = 12;
 const ACTIVE_FILTER_COLLAPSE_THRESHOLD = 3;
 
@@ -923,11 +929,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       disabled={unavailable}
                       onClick={clearSelectedTags}
                       aria-pressed={selectedTags.length === 0}
-                      className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                        selectedTags.length === 0
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                      }`}
+                      className={filterButtonClassName(selectedTags.length === 0)}
                     >
                       全部
                     </button>
@@ -941,11 +943,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                           disabled={unavailable}
                           onClick={() => toggleTag(tag)}
                           aria-pressed={isSelected}
-                          className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                            isSelected
-                              ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                              : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                          }`}
+                          className={filterButtonClassName(isSelected)}
                         >
                           #{tag}
                         </button>
@@ -961,11 +959,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       type="button"
                       disabled={unavailable}
                       onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(''); }}
-                      className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                        selectedPaymentMethod === ''
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                      }`}
+                      className={filterButtonClassName(selectedPaymentMethod === '')}
                     >
                       全部
                     </button>
@@ -975,11 +969,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                         type="button"
                         disabled={unavailable}
                         onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(paymentMethod); }}
-                        className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                          selectedPaymentMethod === paymentMethod
-                            ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                            : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                        }`}
+                        className={filterButtonClassName(selectedPaymentMethod === paymentMethod)}
                       >
                         {paymentMethod}
                       </button>
@@ -995,11 +985,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       disabled={unavailable}
                       onClick={clearSelectedCategories}
                       aria-pressed={selectedCategoryIds.length === 0}
-                      className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                        selectedCategoryIds.length === 0
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                      }`}
+                      className={filterButtonClassName(selectedCategoryIds.length === 0)}
                     >
                       全部
                     </button>
@@ -1013,11 +999,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                           disabled={unavailable}
                           onClick={() => toggleCategory(categoryId)}
                           aria-pressed={isSelected}
-                          className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
-                            isSelected
-                              ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                              : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
-                          }`}
+                          className={filterButtonClassName(isSelected)}
                         >
                           {getCategoryName(categoryId)}
                         </button>
