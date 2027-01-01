@@ -79,7 +79,8 @@ See [risk rationale](docs/todo-references/data-risk-guardrails.md) and [sync spe
 ## iPhone and verification
 
 - Before layout work read [PWA incidents](docs/pwa-layout-gotchas.md) and relevant file history.
-  Keep header background `#1a1c2c`. Do not introduce `viewport-fit=cover` or `env(safe-area-inset-*)`.
+  Keep production headers `#1a1c2c`. Only non-production headers use channel colors and labels.
+  Do not introduce `viewport-fit=cover` or `env(safe-area-inset-*)`.
   Preserve standalone behavior over desktop appearance and production base `/Cozy-Pocket/`.
 - Keep service worker autoUpdate and offline startup. See [offline](docs/pwa-offline-implementation.md)
   and [icon constraints](docs/app-icon-ios-liquid-glass.md) before PWA or artwork edits.
