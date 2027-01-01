@@ -1,8 +1,10 @@
+import { SavedFilters } from './stats/SavedFilters';
+import { available, type StatsFilter } from '../services/savedFilterService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { addMonths, addYears, format, subMonths } from 'date-fns';
 import { ArrowDownUp, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, EyeOff, Filter, MoreHorizontal, Store, X } from 'lucide-react';
 import { CATEGORIES, formatCurrencyAmount } from '../constants';
-import { PaymentMethod, PaymentMethodDisplayMode, Transaction, TransactionType } from '../types';
+import { PaymentMethodDisplayMode, Transaction, TransactionType } from '../types';
 import {
   CategoryStatsItem,
   MerchantStatsItem,
@@ -119,8 +121,9 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   const [viewMode, setViewMode] = useState<StatsViewMode>('summary');
   const [periodMode, setPeriodMode] = useState<StatsPeriodMode>('month');
   const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [keepCombination, setKeepCombination] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod | ''>('');
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [excludeFutureTransactions, setExcludeFutureTransactions] = useState(true);
   const [sortMode, setSortMode] = useState<StatsSortMode>('latest');
@@ -202,27 +205,29 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   // the selection survives a month/year switch. Returning the previous array
   // when nothing changed keeps the identity stable for downstream effects.
   useEffect(() => {
+    if (keepCombination) return;
     setSelectedTags((prev) => {
       const next = prev.filter((tag) => periodTags.includes(tag));
       return next.length === prev.length ? prev : next;
     });
-  }, [periodTags]);
+  }, [keepCombination, periodTags]);
 
   const periodPaymentMethods = useMemo(() => {
-    const methodSet = new Set<PaymentMethod>();
+    const methodSet = new Set<string>();
     eligiblePeriodTransactions.forEach((tx) => {
-      if (tx.paymentMethod) {
-        methodSet.add(tx.paymentMethod as PaymentMethod);
+      if (tx.paymentMethod?.trim()) {
+        methodSet.add(tx.paymentMethod);
       }
     });
     return Array.from(methodSet);
   }, [eligiblePeriodTransactions]);
 
   useEffect(() => {
+    if (keepCombination) return;
     if (selectedPaymentMethod && !periodPaymentMethods.includes(selectedPaymentMethod)) {
       setSelectedPaymentMethod('');
     }
-  }, [periodPaymentMethods, selectedPaymentMethod]);
+  }, [keepCombination, periodPaymentMethods, selectedPaymentMethod]);
 
   // Only categories the period actually contains get a chip; the full CATEGORIES
   // table would fill the row with options that can never match anything.
@@ -236,11 +241,21 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
 
   // Same survival rule as tags: drop only what the new period stopped offering.
   useEffect(() => {
+    if (keepCombination) return;
     setSelectedCategoryIds((prev) => {
       const next = prev.filter((categoryId) => periodCategoryIds.includes(categoryId));
       return next.length === prev.length ? prev : next;
     });
-  }, [periodCategoryIds]);
+  }, [keepCombination, periodCategoryIds]);
+
+  const current = { tags: selectedTags, categories: selectedCategoryIds, payment: selectedPaymentMethod };
+  const unavailable = keepCombination && !available(current, periodTags, periodCategoryIds, periodPaymentMethods);
+  const applyFilter = ({ tags, categories, payment }: StatsFilter) => {
+    setKeepCombination(true);
+    setSelectedTags(tags);
+    setSelectedCategoryIds(categories);
+    setSelectedPaymentMethod(payment);
+  };
 
   const selectedCategoryIdSet = useMemo(
     () => new Set(selectedCategoryIds),
@@ -262,7 +277,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   ]);
 
   const filteredTransactions = useMemo(
-    () => filterTransactionsByTags(eligiblePeriodTransactions, selectedTags).filter((tx) => {
+    () => unavailable ? [] : filterTransactionsByTags(eligiblePeriodTransactions, selectedTags).filter((tx) => {
       if (selectedPaymentMethod && tx.paymentMethod !== selectedPaymentMethod) return false;
       if (selectedCategoryIdSet.size > 0 && !selectedCategoryIdSet.has(tx.categoryId || '')) {
         return false;
@@ -277,6 +292,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
       return true;
     }),
     [
+      unavailable,
       eligiblePeriodTransactions,
       selectedTags,
       selectedPaymentMethod,
@@ -417,14 +433,17 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
     ));
   };
   const toggleTag = (tag: string) => {
+    setKeepCombination(false);
     setSelectedTags((prev) => (
       prev.includes(tag) ? prev.filter((item) => item !== tag) : [...prev, tag]
     ));
   };
   const clearSelectedTags = () => {
+    setKeepCombination(false);
     setSelectedTags([]);
   };
   const toggleCategory = (categoryId: string) => {
+    setKeepCombination(false);
     setSelectedCategoryIds((prev) => (
       prev.includes(categoryId)
         ? prev.filter((item) => item !== categoryId)
@@ -432,6 +451,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
     ));
   };
   const clearSelectedCategories = () => {
+    setKeepCombination(false);
     setSelectedCategoryIds([]);
   };
   const toggleSortMode = () => {
@@ -880,14 +900,27 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
             </div>
           </div>
 
+          {unavailable && (
+            <div role="status" className="mt-3 flex items-center justify-between gap-2 text-xs text-amber-200">
+              本期缺少部分條件，常用篩選無結果
+              <button type="button" className="shrink-0 py-2" onClick={() => {
+                setKeepCombination(false);
+                setSelectedTags([]);
+                setSelectedCategoryIds([]);
+                setSelectedPaymentMethod('');
+              }}>清除篩選</button>
+            </div>
+          )}
           {isFilterPanelOpen && (
             <div className="mt-3 rounded-2xl border border-white/10 bg-[#24273c]/70 px-4 py-4 shadow-lg">
               <div className="space-y-4">
+                <SavedFilters current={current} categoryName={getCategoryName} apply={applyFilter} />
                 <div>
                   <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">TAG</p>
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
+                      disabled={unavailable}
                       onClick={clearSelectedTags}
                       aria-pressed={selectedTags.length === 0}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
@@ -905,6 +938,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                         <button
                           key={tag}
                           type="button"
+                          disabled={unavailable}
                           onClick={() => toggleTag(tag)}
                           aria-pressed={isSelected}
                           className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
@@ -925,7 +959,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
-                      onClick={() => setSelectedPaymentMethod('')}
+                      disabled={unavailable}
+                      onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(''); }}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                         selectedPaymentMethod === ''
                           ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
@@ -938,7 +973,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       <button
                         key={paymentMethod}
                         type="button"
-                        onClick={() => setSelectedPaymentMethod(paymentMethod)}
+                        disabled={unavailable}
+                        onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(paymentMethod); }}
                         className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                           selectedPaymentMethod === paymentMethod
                             ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
@@ -956,6 +992,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
+                      disabled={unavailable}
                       onClick={clearSelectedCategories}
                       aria-pressed={selectedCategoryIds.length === 0}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
@@ -973,6 +1010,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                         <button
                           key={categoryId || 'uncategorized'}
                           type="button"
+                          disabled={unavailable}
                           onClick={() => toggleCategory(categoryId)}
                           aria-pressed={isSelected}
                           className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${

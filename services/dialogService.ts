@@ -4,6 +4,7 @@ interface ConfirmActionOptions {
   title: string;
   isActive?: () => boolean;
   text?: string;
+  preserveLineBreaks?: boolean;
   html?: string;
   confirmButtonText?: string;
   cancelButtonText?: string;
@@ -37,6 +38,7 @@ const cancelButtonClassName = 'inline-flex min-w-[112px] items-center justify-ce
 export const confirmAction = async ({
   title,
   text,
+  preserveLineBreaks,
   html,
   confirmButtonText = '確認',
   cancelButtonText = '取消',
@@ -63,6 +65,9 @@ export const confirmAction = async ({
     cancelButtonText,
     customClass: {
       ...baseDialogOptions.customClass,
+      ...(preserveLineBreaks && {
+        htmlContainer: baseDialogOptions.customClass.htmlContainer + ' whitespace-pre-wrap! [overflow-wrap:anywhere]',
+      }),
       confirmButton: getConfirmButtonClassName(tone),
       cancelButton: cancelButtonClassName,
     },

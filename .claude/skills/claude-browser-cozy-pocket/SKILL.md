@@ -2,10 +2,9 @@
 name: claude-browser-cozy-pocket
 description: >-
   Cozy Pocket-specific verification guidance for the Claude desktop app's
-  in-app Browser (the `mcp__Claude_Browser__preview_*` tools). Use whenever
-  verifying a change to this repository's React PWA from the agent side —
-  invoke it on your own initiative once the build is green (AGENTS.md step 4a),
-  not only after /start-local-server. Covers the launch configuration, the
+  in-app Browser (the `mcp__Claude_Browser__preview_*` tools). Use only when
+  verifying the React PWA with those tools. Follow AGENTS.md for isolation
+  and cozy-verify for check selection. Covers the launch configuration, the
   limits that apply while the Browser pane is off screen, SweetAlert2 flows,
   Chinese UI text, sample data, and tag and merchant management.
 ---
@@ -18,9 +17,8 @@ when they are met for the first time.
 
 ## Start the server
 
-- Start this verification yourself once the build is green; do not wait for
-  `/start-local-server`. That command is for when the user wants to drive the
-  browser personally.
+- Use a clean isolated profile and the default local build for the database
+  check below. Never open a production profile or seed before checking routing.
 - The launch configuration must live in the **main repo root's**
   `.claude/launch.json`, even when the code under test is in a worktree. A copy
   inside the worktree is not read. It must carry `runtimeExecutable` — a

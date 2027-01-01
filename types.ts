@@ -91,6 +91,8 @@ export type PullReportEntryReason =
   | 'identical'
   | 'content_mismatch'
   | 'invalid_cloud_item'
+  | 'deleted_during_pull'
+  | 'year_conflict'
   | 'local_write_failed'
   | 'push_back_failed';
 

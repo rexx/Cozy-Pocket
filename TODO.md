@@ -11,6 +11,7 @@
 - 🟡 GAS 欄位索引派生：離線欄位契約已加入，正式索引派生尚未實作。先以合成資料和獨立測試 Sheet 驗證，不變更正式 GAS。（計劃：[data-risk-guardrails.md](docs/todo-references/data-risk-guardrails.md)）
 - 🟡 週期交易的跨裝置確認／略過衝突解決：先定義期別識別與確認／略過／刪除／編輯的裁決規則、離線雙裝置及重試情境。#24 保留單一執行裝置限制，不在此階段解除。
 - 🟡 舊版不支援 Navigation API 的瀏覽器在歷史紀錄遭裁切且僅剩前進紀錄時，頁內返回仍可能停在子頁；#25 的一般重載返回修正不受影響，待另案評估。
+- 🟡 設定還原安全與實機驗收。（計劃：[backup-safe-restore.md](docs/todo-references/backup-safe-restore.md)）
 
 ## 已開 PR（待整合／審查／驗收）
 

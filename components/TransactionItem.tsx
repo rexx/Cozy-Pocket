@@ -9,7 +9,7 @@ import { categoryIconMap } from './categoryIcons';
 import { getPaymentMethodIcon } from './paymentMethodIcons';
 
 /** `compact` trades the visible year and time for title width; the full value moves to title / aria-label. */
-type DateTimeDisplayMode = 'full' | 'compact';
+type DateTimeDisplayMode = 'full' | 'compact' | 'report';
 
 interface TransactionItemProps {
   transaction: Transaction;
@@ -91,6 +91,35 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
     ? getPaymentMethodIcon(transaction.paymentMethod ?? '')
     : null;
   const PaymentMethodIcon = paymentMethodIcon;
+
+  if (dateTimeDisplayMode === 'report') {
+    return (
+      <div className="space-y-2 p-4 [overflow-wrap:anywhere]">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl shadow-lg"
+            style={{ backgroundColor: category.color }}>
+            <IconComp size={20} color="white" strokeWidth={2.5} />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-bold leading-tight text-gray-100">{title}</h3>
+            <p className="mt-1 whitespace-pre-wrap text-xs text-slate-300">{subtitleParts.join(' · ')}</p>
+          </div>
+        </div>
+        <p className={`text-lg font-black tabular-nums ${isIncome ? 'text-rose-400' : 'text-emerald-400'}`}>
+          {formattedAmount}
+        </p>
+        <div className="flex flex-wrap gap-2 text-xs text-slate-300">
+          <span>{transaction.currency}</span>
+          <span>{transaction.paymentMethod}</span>
+          {tags.map((tag, index) => <span key={index} className="text-cyan-200">#{tag}</span>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/5 pt-2 text-xs tabular-nums text-slate-400">
+          <span aria-label={syncStatusUi.title} className={`size-1.5 rounded-full ${syncStatusUi.dotClassName}`} />
+          {format(transactionDate, 'yyyy-MM-dd HH:mm:ss')}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div 

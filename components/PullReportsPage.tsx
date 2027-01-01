@@ -1,3 +1,6 @@
+import { isPullReport } from '../services/pullReportValidationService';
+import { canRestore, changes, matchesRevision } from '../services/transactionRevision';
+import { confirmAction } from '../services/dialogService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
 import { PullReport, PullReportEntry, Transaction } from '../types';
@@ -6,6 +9,9 @@ import TransactionItem from './TransactionItem';
 
 interface PullReportsPageProps {
   reports: PullReport[];
+  transactions: Transaction[];
+  onEdit: (id: string) => Promise<void>;
+  onRestore: (entry: PullReportEntry, confirm: () => Promise<boolean>) => Promise<void>;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
   focusReportId?: string;
@@ -49,6 +55,8 @@ const REASON_LABELS: Record<PullReportEntry['reason'], string> = {
   identical: '版本與時間完全相同',
   content_mismatch: '同版內容不同，雲端為準',
   invalid_cloud_item: '雲端資料格式不合法',
+  deleted_during_pull: '拉取期間已刪除',
+  year_conflict: '跨年度版本衝突',
   local_write_failed: '本地寫入失敗',
   push_back_failed: '回推雲端失敗',
 };
@@ -103,12 +111,15 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 };
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
-  reports,
+  reports: storedReports,
+  transactions, onEdit, onRestore,
   onClose,
   onDeleteReport,
   focusReportId,
 }) => {
-  const [selectedReportId, setSelectedReportId] = useState<string>(reports[0]?.id || '');
+  const reports = useMemo(() => storedReports.filter(isPullReport), [storedReports]);
+  const skipped = storedReports.length - reports.length;
+  const [selectedReportId, setSelectedReportId] = useState<string>(focusReportId || reports[0]?.id || '');
   const [reportIdPendingDelete, setReportIdPendingDelete] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -120,13 +131,11 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     }
 
     setSelectedReportId((current) => (
-      focusReportId && reports.some((report) => report.id === focusReportId)
-        ? focusReportId
-        : current && reports.some((report) => report.id === current)
+      current && reports.some((report) => report.id === current)
         ? current
         : reports[0].id
     ));
-  }, [focusReportId, reports]);
+  }, [reports]);
 
   const selectedReport = useMemo(() => {
     return reports.find((report) => report.id === selectedReportId) || reports[0] || null;
@@ -154,6 +163,30 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     return selectedReport.entries.filter((entry) => entryMatchesCategory(entry, selectedCategory));
   }, [selectedCategory, selectedReport]);
 
+  const currentById = useMemo(() => new Map(transactions.map(tx => [tx.id, tx])), [transactions]);
+  const restoring = React.useRef(false);
+  const confirmRestore = async (entry: PullReportEntry) => {
+    if (restoring.current || !canRestore(entry)) return;
+    restoring.current = true;
+    try {
+      const details = changes(entry.after, entry.before)
+        .map(d => d.label + '：' + d.before + ' → ' + d.after);
+      await onRestore(entry, () => confirmAction({
+        title: '還原交易？',
+        preserveLineBreaks: true,
+        text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n\n'),
+        confirmButtonText: '確認還原',
+      }));
+    } finally {
+      restoring.current = false;
+    }
+  };
+
+  const editButton = (id: string) => (
+    <button type="button" className="min-h-11 rounded-xl bg-cyan-400/10 px-3 text-sm font-bold text-cyan-200"
+      onClick={() => void onEdit(id)}>編輯交易</button>
+  );
+
   const handleDelete = async () => {
     if (!reportIdPendingDelete) return;
     try {
@@ -179,6 +212,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
 
       <div className="flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.1),_transparent_28%),linear-gradient(180deg,_#1f2235_0%,_#171a29_48%,_#121520_100%)] px-4 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
+          {skipped > 0 && <p className="text-amber-200">略過 {skipped} 筆格式異常的同步紀錄，原始資料仍在本機。</p>}
           {reports.length === 0 ? (
             <div className="rounded-[28px] border border-dashed border-white/10 bg-white/[0.035] px-6 py-10 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-cyan-400/15 bg-cyan-500/10 text-cyan-200">
@@ -277,7 +311,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
 
                   {selectedCategory && (
                     <div className="mt-6">
-                      <div className="space-y-4">
+                      <div className="space-y-4 [overflow-wrap:anywhere]">
                         {selectedEntries.length === 0 ? (
                           <div className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs font-bold text-slate-500">
                             這個分類沒有可顯示的項目
@@ -292,6 +326,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                   <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">
                                     ID {entry.transactionId}
                                   </span>
+                                  <div className="mt-2">{editButton(entry.transactionId)}</div>
                                 </div>
                               ))}
                             </div>
@@ -337,23 +372,31 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                           <div className="px-4 pt-4">
                                             <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">Before</span>
                                           </div>
-                                          <TransactionItem transaction={before} showDateTime />
+                                          <TransactionItem transaction={before} dateTimeDisplayMode="report" />
                                         </div>
                                         <div>
                                           <div className="px-4 pt-4">
                                             <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">After</span>
                                           </div>
-                                          <TransactionItem transaction={after} showDateTime />
+                                          <TransactionItem transaction={after} dateTimeDisplayMode="report" />
                                         </div>
                                       </div>
                                     </div>
                                   )}
 
+                                  {showTwoSnapshots && before && after && changes(before, after).map(diff => (
+                                    <div key={diff.label} className="rounded-2xl border-l-4 border-amber-300 bg-amber-300/10 p-3 text-sm">
+                                      <strong className="text-amber-200">{diff.label}有變更</strong>
+                                      <div className="mt-2 whitespace-pre-wrap"><b>Before　</b>{diff.before}</div>
+                                      <div className="mt-1 whitespace-pre-wrap text-cyan-100"><b>→ After　</b>{diff.after}</div>
+                                    </div>
+                                  ))}
+
                                   {showSingleAfter && after && (
                                     <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
                                       {metaSlot}
                                       {errorSlot}
-                                      <TransactionItem transaction={after} showDateTime />
+                                      <TransactionItem transaction={after} dateTimeDisplayMode="report" />
                                     </div>
                                   )}
 
@@ -361,7 +404,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                     <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
                                       {metaSlot}
                                       {errorSlot}
-                                      <TransactionItem transaction={before} showDateTime />
+                                      <TransactionItem transaction={before} dateTimeDisplayMode="report" />
                                     </div>
                                   )}
 
@@ -375,6 +418,19 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                                       )}
                                     </div>
                                   )}
+                                  <div className="flex flex-wrap gap-2">
+                                    {editButton(entry.transactionId)}
+                                    {canRestore(entry) && (matchesRevision(currentById.get(entry.transactionId), entry.after) ? (
+                                      <button type="button" onClick={() => void confirmRestore(entry)}
+                                        className="min-h-11 rounded-xl border border-amber-300/40 px-3 text-sm font-bold text-amber-200">
+                                        還原交易
+                                      </button>
+                                    ) : (
+                                      <p className="self-center text-xs text-amber-200" role="status">
+                                        本機交易已變更或刪除，無法還原
+                                      </p>
+                                    ))}
+                                  </div>
                                 </div>
                               );
                             })

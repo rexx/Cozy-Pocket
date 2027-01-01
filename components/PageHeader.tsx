@@ -1,3 +1,4 @@
+import HeaderBar from './HeaderBar';
 import React from 'react';
 
 interface PageHeaderProps {
@@ -16,7 +17,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
   rightSlot,
 }) => {
   return (
-    <div className="flex items-center justify-between border-b border-white/5 bg-[#1a1c2c] px-4 pb-4 pt-0">
+    <HeaderBar className="flex items-center justify-between border-b border-white/5 bg-[#1a1c2c] px-4 pb-4 pt-0">
       <button
         type="button"
         onClick={onLeftAction}
@@ -29,7 +30,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
       <div className="flex w-10 items-center justify-end">
         {rightSlot || null}
       </div>
-    </div>
+    </HeaderBar>
   );
 };
 

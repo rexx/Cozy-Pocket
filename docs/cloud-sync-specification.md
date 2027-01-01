@@ -244,7 +244,9 @@ this.version(1).stores({
 
 4. 儲存同步設定後立即同步（Config Save Sync）
 - 觸發：使用者儲存 `syncApiUrl` 與 `syncToken` 後。
-- 行為：立即執行 `syncPending`，嘗試補送既有待同步資料。
+- 行為：手動變更網址會清空 Token。正式版只在配對完整時執行 `syncPending`，缺少任一欄位則停用同步。儲存前會比對載入表單時的憑證及識別碼，若已過期須重新載入。
+- 手動儲存與備份還原若改變有效憑證，會在同一筆 Dexie 交易更新本機 `syncConfigGeneration` 並將 `syncing` 恢復為 `pending`。其他已完成的交易維持原狀。
+- 網路等待在交易外。年度合併、每批上傳結果（含回推、失敗）及同步報告寫入各自在讀寫交易中比對發送時的 URL、Token 與識別碼。過期時停止後續處理，不接受舊結果。切換前已完成的寫入不回滾。
 
 5. 插入範例資料後立即同步（Example Seed Sync）
 - 觸發：使用者插入範例交易後。
@@ -377,7 +379,9 @@ this.version(1).stores({
 - 設計說明：
   - 本機資料只視為 cache；雲端資料是 source of truth。當 revision metadata 無法判斷勝出端時，不應讓本機 cache 覆蓋雲端。
   - 使用者在 App 本地端調整資料時，`version` 必須 +1，`updatedAt` 必須更新為最新時間。
-  - 若年度雲端同步判定為本地較新，前端會把該筆列入本次回推清單，使用既有 `create` upsert 讓雲端收斂。
+  - 若年度雲端同步判定為本地較新且仍屬指定年度，前端會把該筆列入本次回推清單，使用既有 `create` upsert 讓雲端收斂。
+  - 同一 ID 跨年度仍按版本比較。若本地較新但已移往其他年度，保留原同步狀態並報告 `year_conflict`，本輪不回推。跨年度雲端列的搬移與去重須另行設計。
+  - 發送前記住本機所有 ID。套用時若原有 ID 已刪除，報告 `deleted_during_pull` 並跳過該筆。此保護只限當次請求，跨輪次刪除標記政策待議。
   - 若年度雲端同步判定為雲端較新，前端會直接覆蓋本地。
   - 若指定年份中只有本地有資料、雲端沒有，該筆也會列入回推清單。
   - `readableDateTime` 是從 `timestamp` 衍生、且時區相依的顯示欄位，Google Sheets 會在 round-trip 時將其 coerce 成 Date 字串，因此**不納入**上述「持久化 payload」比對（比對仍由 `timestamp` 涵蓋日期時間）。年度雲端同步讀回雲端資料時，一律以 `formatReadableDateTime(timestamp)` 重算本地 `readableDateTime`，不採用雲端回傳值。

@@ -1,4 +1,6 @@
+import { readCredentials, SyncConfigChanged, type Credentials } from './services/syncCredentialsService';
 
+import { saveRevision, canRestore, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -10,7 +12,7 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
+import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, PullReportEntry, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
@@ -237,23 +239,21 @@ const App: React.FC = () => {
         paymentMethodDisplayModeSetting,
         homeNavArrowsVisibleSetting,
         errorBannerVisibleSetting,
-        syncApiUrlSetting,
-        syncTokenSetting,
+        credentials,
       ] = await Promise.all([
         db.settings.get('defaultCurrency'),
         db.settings.get('enabledCurrencies'),
         db.settings.get(PAYMENT_METHOD_DISPLAY_MODE_SETTING_KEY),
         db.settings.get(HOME_NAV_ARROWS_VISIBLE_SETTING_KEY),
         db.settings.get(ERROR_BANNER_VISIBLE_SETTING_KEY),
-        db.settings.get('syncApiUrl'),
-        db.settings.get('syncToken'),
+        readCredentials(),
       ]);
       const enabledCurrencies = getEnabledCurrencies(enabledCurrenciesSetting?.value);
       setDefaultCurrency(getPreferredCurrency(defaultCurrencySetting?.value, enabledCurrencies));
       setPaymentMethodDisplayMode(getPaymentMethodDisplayMode(paymentMethodDisplayModeSetting?.value));
       setHomeNavArrowsVisible(getHomeNavArrowsVisible(homeNavArrowsVisibleSetting?.value));
       setErrorBannerVisible(getErrorBannerVisible(errorBannerVisibleSetting?.value));
-      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean((syncApiUrlSetting?.value || '').trim() && (syncTokenSetting?.value || '').trim()));
+      setIsSyncConfigured(Boolean(__CHANNEL__) || Boolean(credentials.apiUrl && credentials.token));
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `DB Load Error: ${err.message}`]);
     }
@@ -661,29 +661,25 @@ const App: React.FC = () => {
     return false;
   };
 
-  const updateTransaction = async (updatedTx: Transaction) => {
+  const commitRevision = async (expected: Transaction, source: Transaction, restoreConfig?: Credentials) => {
     try {
-      const existing = transactions.find(t => t.id === updatedTx.id);
-      const nextVersion = (existing?.version || 0) + 1;
-      const merged: Transaction = {
-        ...existing,
-        ...updatedTx,
-        updatedAt: Date.now(),
-        version: nextVersion,
-        syncStatus: 'pending',
-        lastSyncError: undefined,
-      };
-      await db.transactions.put(merged);
-      setTransactions(prev => prev.map(t => t.id === updatedTx.id ? merged : t));
-      selectTransactionDate(merged);
-      clearEditingTransaction();
-      showToast('已儲存修改');
+      const merged = await saveRevision(expected, source, restoreConfig);
+      if (!merged) {
+        showToast('交易已變更或已刪除，請先檢查最新交易');
+        return false;
+      }
+      setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
+      if (!restoreConfig) {
+        selectTransactionDate(merged);
+        clearEditingTransaction();
+      }
+      showToast(restoreConfig ? '已還原交易' : '已儲存修改');
 
       void (async () => {
         if (isOffline()) {
           return;
         }
-        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress));
+        const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress, restoreConfig));
         const failed = results.find(r => r.id === merged.id && r.status === 'error');
         if (failed) {
           setCapturedErrors(prev => [...prev, `Sync Error [${merged.id}]: ${failed.message || 'Update sync failed'}`]);
@@ -692,14 +688,43 @@ const App: React.FC = () => {
       })();
       return true;
     } catch (err: any) {
+      showToast(err instanceof SyncConfigChanged ? err.message : '交易寫入失敗');
       setCapturedErrors(prev => [...prev, `Update Error: ${err.message}`]);
       return false;
     }
   };
 
-  const deleteTransaction = async (id: string) => {
+  const updateTransaction = (updated: Transaction) =>
+    editingTransaction ? commitRevision(editingTransaction, updated) : Promise.resolve(false);
+
+  const editReportTransaction = async (id: string) => {
     try {
-      await db.transactions.delete(id);
+      const latest = await db.transactions.get(id);
+      if (latest) handleEditItem(latest);
+      else showToast('本機已無這筆交易');
+    } catch {
+      showToast('無法讀取本機交易');
+    }
+  };
+
+  const restoreTransaction = async (entry: PullReportEntry, confirm: () => Promise<boolean>) => {
+    if (!canRestore(entry)) return;
+    try {
+      const config = await readCredentials();
+      if (await confirm()) await commitRevision(entry.after, entry.before, config);
+    } catch {
+      showToast('無法確認同步設定，未還原交易');
+    }
+  };
+
+  const deleteTransaction = async (expected: Transaction) => {
+    const { id } = expected;
+    try {
+      if (!await deleteRevision(expected)) {
+        showToast('交易已變更或已刪除，請先檢查最新交易');
+        await refreshData();
+        return;
+      }
       setTransactions(prev => prev.filter(t => t.id !== id));
       clearEditingTransaction();
       showToast('已刪除紀錄');
@@ -725,8 +750,10 @@ const App: React.FC = () => {
       const failed = results.find((result) => result.id === id && result.status === 'error');
       if (failed) {
         setCapturedErrors(prev => [...prev, `Retry Sync Error [${id}]: ${failed.message || 'Retry sync failed'}`]);
-      } else {
+      } else if (results.some(result => result.id === id)) {
         showToast('重新上傳完成');
+      } else {
+        showToast('交易狀態已變更，未重新上傳');
       }
       await refreshData();
     } catch (err: any) {
@@ -980,6 +1007,9 @@ const App: React.FC = () => {
         <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
           <PullReportsPage
             reports={pullReports}
+            transactions={transactions}
+            onEdit={editReportTransaction}
+            onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
             onClose={() => navigateBack('settings')}
             onDeleteReport={deletePullReport}
