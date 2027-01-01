@@ -63,7 +63,7 @@ npm run bundle:check
 node scripts/pages/test.mjs
 ```
 
-Bundle check is an additional Pages guide check outside the PR workflow. Run it before the local
+Bundle check is part of the PR workflow. Run it before the local
 Pages test, which rebuilds four channels with a temporary repo and simulated API, leaving PR 2 in dist.
 Rebuild the intended channel before browser testing. Check the actual GitHub run separately after PR creation.
 
