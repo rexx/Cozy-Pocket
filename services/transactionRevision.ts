@@ -14,17 +14,6 @@ export function changedFields(before: Transaction, after: Transaction) {
   return keys.filter(k => (before[k] ?? '') !== (after[k] ?? '')).map(key => ({ key, label: fields[key] }));
 }
 
-export function changes(before: Transaction, after: Transaction) {
-  const display = (tx: Transaction, key: keyof typeof fields) => {
-    if (key === 'timestamp') return formatReadableDateTime(tx.timestamp) + ':' + String(toEpochSeconds(tx.timestamp) % 60).padStart(2, '0');
-    if (key === 'amount') return tx.currency + ' ' + tx.amount;
-    return String(tx[key] || '未填');
-  };
-  return changedFields(before, after).map(({ key, label }) => ({
-    label, before: display(before, key), after: display(after, key),
-  }));
-}
-
 // Reports can also come from a settings backup, outside TypeScript's checks.
 function validSnapshot(tx: Transaction | undefined): tx is Transaction {
   return !!tx && (tx.type === '收入' || tx.type === '支出') &&
@@ -34,19 +23,17 @@ function validSnapshot(tx: Transaction | undefined): tx is Transaction {
     [tx.subCategoryId, tx.merchant, tx.note, tx.tags].every(v => v === undefined || typeof v === 'string');
 }
 
-export function reportBefore(entry: PullReportEntry) {
+export type ReportHistory = Readonly<{ before: Transaction; after: Transaction }>;
+
+export function reportHistory(entry: PullReportEntry): ReportHistory | undefined {
   const paired = (entry.action === 'updatedFromCloud' &&
     ['cloud_newer_version', 'cloud_newer_updatedAt', 'content_mismatch'].includes(entry.reason)) ||
     (['pushedLocalUpdateToCloud', 'pushedBackToCloud'].includes(entry.action) &&
       ['local_newer_version', 'local_newer_updatedAt'].includes(entry.reason));
   if (paired && entry.transactionId && validSnapshot(entry.before) && validSnapshot(entry.after) &&
-      entry.before.id === entry.transactionId && entry.after.id === entry.transactionId &&
-      Number.isSafeInteger(entry.after.version) && Number.isFinite(entry.after.updatedAt)) return entry.before;
-}
-
-export function canRestore(entry: PullReportEntry): entry is PullReportEntry & { before: Transaction; after: Transaction } {
-  return entry.action === 'updatedFromCloud' &&
-    !!reportBefore(entry) && changedFields(entry.before!, entry.after!).length > 0;
+      entry.before.id === entry.transactionId && entry.after.id === entry.transactionId) {
+    return { before: entry.before, after: entry.after };
+  }
 }
 
 // Serialize competing tabs. Sync acknowledgments may change local status without

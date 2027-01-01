@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CozyPocketDB, db } from '../db';
-import { saveRevision, deleteRevision, changes, canRestore, reportBefore } from '../services/transactionRevision';
+import { saveRevision, deleteRevision, changedFields, reportHistory } from '../services/transactionRevision';
 import { syncCreateItems } from '../services/cloudSyncService';
 
 const before = {
@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 test('same version restore survives offline and uploads one new revision to mock', async () => {
-  expect(canRestore(entry)).toBe(true);
+  expect(reportHistory(entry)).toEqual({ before, after });
   vi.stubGlobal('navigator', { onLine: false });
   const next = await saveRevision(after, before);
   expect(next).toMatchObject({ id: before.id, merchant: before.merchant, version: 3, syncStatus: 'pending' });
@@ -58,23 +58,20 @@ test('only one competing restore commits and normal editing continues', async ()
   expect(await saveRevision(current, { ...current, name: 'Edited' })).toMatchObject({ name: 'Edited', version: 4 });
 });
 
-test('only actual inbound changes qualify', () => {
+test('unpaired or unrelated snapshots are unavailable', () => {
   for (const action of ['failed', 'insertedFromCloud', 'pushedLocalUpdateToCloud', 'pushedBackToCloud', 'unchanged']) {
-    expect(canRestore({ ...entry, action })).toBe(false);
+    expect(reportHistory({ ...entry, action })).toBeUndefined();
   }
-  for (const patch of [{ before: undefined }, { after: undefined }, { transactionId: 'other' }, { after: before }, { before: { id: before.id } }]) {
-    expect(canRestore({ ...entry, ...patch })).toBe(false);
+  for (const patch of [{ before: undefined }, { after: undefined }, { transactionId: 'other' }, { before: { id: before.id } }]) {
+    expect(reportHistory({ ...entry, ...patch })).toBeUndefined();
   }
 });
 
 test('full business values with no status or mirror noise', () => {
-  expect(changes(before, { ...after, readableDateTime: 'mirror', updatedAt: 99, version: 8 }))
-    .toEqual([{ label: '商家', before: '7-11', after: after.merchant }]);
-  const diff = changes(before, { ...after, amount: 1.25, currency: 'USD', timestamp: before.timestamp + 86400, tags: 'a b' });
+  expect(changedFields(before, { ...after, readableDateTime: 'mirror', updatedAt: 99, version: 8 }))
+    .toEqual([{ key: 'merchant', label: '商家' }]);
+  const diff = changedFields(before, { ...after, amount: 1.25, currency: 'USD', timestamp: before.timestamp + 86400, tags: 'a b' });
   expect(diff.map(d => d.label)).toEqual(['商家', '金額', '幣別', '日期時間', 'Tag']);
-  expect(diff[1].after).toBe('USD 1.25');
-  expect(diff[3].before).not.toBe(diff[3].after);
-  expect(diff[4].after).toBe('a b');
 });
 
 test('delete accepts the current revision once and keeps history', async () => {
@@ -87,8 +84,8 @@ test('delete accepts the current revision once and keeps history', async () => {
 test('same minute differences retain seconds in both directions', () => {
   const a = { ...before, timestamp: 1735722001 };
   const b = { ...before, timestamp: 1735722019 };
-  expect(changes(a, b)[0].before).toMatch(/:01$/);
-  expect(changes(b, a)[0].before).toMatch(/:19$/);
+  expect(changedFields(a, b)[0].key).toBe("timestamp");
+  expect(changedFields(b, a)[0].key).toBe("timestamp");
 });
 
 test('report edits and deletes reject a new device generation even with identical credentials', async () => {
@@ -102,9 +99,10 @@ test('report edits and deletes reject a new device generation even with identica
 test('only valid paired history for this ID can supply draft choices', () => {
   for (const patch of [{ before: undefined }, { before: { ...before, timestamp: NaN } },
     { before: { ...before, id: 'another' } }, { after: undefined }, { action: 'failed' }]) {
-    expect(reportBefore({ ...entry, ...patch })).toBeUndefined();
+    expect(reportHistory({ ...entry, ...patch })).toBeUndefined();
   }
+  const legacy = { ...after, version: undefined, updatedAt: undefined };
+  expect(reportHistory({ ...entry, after: legacy })).toEqual({ before, after: legacy });
   const pushed = { ...entry, action: 'pushedLocalUpdateToCloud', reason: 'local_newer_version' };
-  expect(reportBefore(pushed)).toEqual(before);
-  expect(canRestore(pushed)).toBe(false);
+  expect(reportHistory(pushed)).toEqual({ before, after });
 });

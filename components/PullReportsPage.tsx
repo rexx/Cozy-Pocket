@@ -1,6 +1,5 @@
 import { isPullReport } from '../services/pullReportValidationService';
-import { reportBefore, canRestore, changedFields, changes, matchesRevision } from '../services/transactionRevision';
-import { confirmAction } from '../services/dialogService';
+import { reportHistory, changedFields, type ReportHistory } from '../services/transactionRevision';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, PullReport, PullReportEntry, Transaction } from '../types';
@@ -11,8 +10,7 @@ interface PullReportsPageProps {
   reports: PullReport[];
   transactions: Transaction[];
   paymentMethodDisplayMode?: PaymentMethodDisplayMode;
-  onEdit: (id: string, before?: Transaction) => Promise<void>;
-  onRestore: (entry: PullReportEntry, confirm: () => Promise<boolean>) => Promise<void>;
+  onEdit: (id: string, history?: ReportHistory) => Promise<void>;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
   focusReportId?: string;
@@ -105,7 +103,7 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
   reports: storedReports,
-  transactions, paymentMethodDisplayMode, onEdit, onRestore,
+  transactions, paymentMethodDisplayMode, onEdit,
   onClose,
   onDeleteReport,
   focusReportId,
@@ -157,48 +155,31 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
   }, [selectedCategory, selectedReport]);
 
   const currentById = useMemo(() => new Map(transactions.map(tx => [tx.id, tx])), [transactions]);
-  const restoring = React.useRef(false);
-  const confirmRestore = async (entry: PullReportEntry) => {
-    if (restoring.current || !canRestore(entry)) return;
-    restoring.current = true;
-    try {
-      const details = changes(entry.after, entry.before)
-        .map(d => d.label + '：' + d.before + ' → ' + d.after);
-      await onRestore(entry, () => confirmAction({
-        title: '還原交易？',
-        preserveLineBreaks: true,
-        text: ['將下列欄位改回 Before，儲存為新版本並同步。', ...details].join('\n\n'),
-        confirmButtonText: '確認還原',
-      }));
-    } finally {
-      restoring.current = false;
-    }
-  };
-
   const transactionRow = (
     tx: Transaction, entry: PullReportEntry, label?: 'Before' | 'After',
     highlights?: Partial<Record<keyof Transaction, string>>,
   ) => {
-    const editable = label !== 'Before' && entry.action !== 'failed' &&
+    const history = reportHistory(entry);
+    const editable = (label !== 'Before' || !!history) && entry.action !== 'failed' &&
       tx.id === entry.transactionId && currentById.has(entry.transactionId);
-    const edit = editable ? () => void onEdit(entry.transactionId, reportBefore(entry)) : undefined;
+    const edit = editable ? () => void onEdit(entry.transactionId, history) : undefined;
     return (
       <div className="min-w-0">
-        {label && <p className="mb-2 px-1 text-xs font-bold text-slate-400">{label}</p>}
-        <div className="rounded-2xl bg-[#1a1c2c]">
-          <div className="rounded-2xl border border-white/10 bg-[#24273c]/40 overflow-hidden">
-            <TransactionItem
-              transaction={tx}
-              showDateTime
-              wrapContent
-              highlights={highlights}
-              otherTags={label === 'Before' ? entry.after?.tags : entry.before?.tags}
-              actionLabel={edit ? '編輯本機最新交易：' + (tx.name || tx.merchant || tx.id) : undefined}
-              paymentMethodDisplayMode={paymentMethodDisplayMode}
-              onClick={edit}
-            />
+        {label && (
+          <div className="px-4 pt-4">
+            <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1 text-[10px] font-black text-slate-300">{label}</span>
           </div>
-        </div>
+        )}
+        <TransactionItem
+          transaction={tx}
+          showDateTime
+          wrapContent
+          highlights={highlights}
+          otherTags={label === 'Before' ? entry.after?.tags : entry.before?.tags}
+          actionLabel={edit ? '編輯本機最新交易：' + (tx.name || tx.merchant || tx.id) : undefined}
+          paymentMethodDisplayMode={paymentMethodDisplayMode}
+          onClick={edit}
+        />
       </div>
     );
   };
@@ -344,29 +325,19 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                           ? Object.fromEntries(changedFields(before, after).map(({ key, label }) => [key, label]))
                           : undefined;
                         return (
-                          <div key={entry.transactionId} className="space-y-3">
-                            <div className="flex flex-wrap items-center gap-2 text-[10px] font-black text-slate-300 [overflow-wrap:anywhere]">
+                          <div key={entry.transactionId} className="overflow-hidden rounded-2xl border border-white/8 bg-[#101320]/70">
+                            <div className="flex flex-wrap items-center gap-2 border-b border-white/5 px-4 py-3 text-[10px] font-black text-slate-300 [overflow-wrap:anywhere]">
                               <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1">ID {entry.transactionId}</span>
-                              {!summary && <span>{REASON_LABELS[entry.reason]}</span>}
+                              {!summary && <span className="rounded-xl border border-white/10 bg-white/5 px-2 py-1">{REASON_LABELS[entry.reason]}</span>}
                               {!current && <span>本機無此交易</span>}
                             </div>
                             {!summary && entry.errorMessage && (
-                              <p className="text-xs font-bold text-rose-200 [overflow-wrap:anywhere]">{entry.errorMessage}</p>
+                              <p className="px-4 pt-2 text-xs font-bold text-rose-200 [overflow-wrap:anywhere]">{entry.errorMessage}</p>
                             )}
-                            <div className={paired ? "grid grid-cols-1 gap-3 xl:grid-cols-2" : undefined}>
+                            <div className={paired ? "grid grid-cols-1 divide-y divide-white/5 xl:grid-cols-2 xl:divide-x xl:divide-y-0" : undefined}>
                               {before && (paired || !after) && transactionRow(before, entry, 'Before', highlights)}
                               {after && transactionRow(after, entry, paired ? 'After' : undefined, highlights)}
                             </div>
-                            {!summary && canRestore(entry) && (matchesRevision(current, entry.after) ? (
-                              <button type="button" onClick={() => void confirmRestore(entry)}
-                                className="min-h-11 rounded-xl border border-amber-300/40 px-3 text-sm font-bold text-amber-200">
-                                還原交易
-                              </button>
-                            ) : (
-                              <p className="flex min-h-11 items-center text-xs text-amber-200" role="status">
-                                本機交易已變更或刪除，無法還原
-                              </p>
-                            ))}
                           </div>
                         );
                       })}

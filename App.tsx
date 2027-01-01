@@ -1,6 +1,6 @@
 import { readCredentials, SyncConfigChanged, type Credentials } from './services/syncCredentialsService';
 
-import { saveRevision, canRestore, deleteRevision } from './services/transactionRevision';
+import { saveRevision, type ReportHistory, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -12,7 +12,7 @@ import { getSettingsSection, getSettingsView, type AppView } from './settingsRou
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
 import HomePage from './components/HomePage';
-import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, PullReportEntry, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
+import { CalendarViewMode, PaymentMethodDisplayMode, PullReport, SuggestionIndex, SuggestionItem, SyncOutcome, Transaction } from './types';
 import { EXAMPLE_TRANSACTIONS, CATEGORIES, formatCurrencyAmount, getEnabledCurrencies, getPreferredCurrency } from './constants';
 import { db } from './db';
 import { pullTransactionsFromCloud, SyncProgress, syncCreateItems, syncPendingTransactions } from './services/cloudSyncService';
@@ -661,7 +661,7 @@ const App: React.FC = () => {
     return false;
   };
 
-  const commitRevision = async (expected: Transaction, source: Transaction, expectedConfig?: Credentials, wholeRestore = false) => {
+  const commitRevision = async (expected: Transaction, source: Transaction, expectedConfig?: Credentials) => {
     try {
       const merged = await saveRevision(expected, source, expectedConfig);
       if (!merged) {
@@ -669,11 +669,9 @@ const App: React.FC = () => {
         return false;
       }
       setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
-      if (!wholeRestore) {
-        selectTransactionDate(merged);
-        clearEditingTransaction();
-      }
-      showToast(wholeRestore ? '已還原交易' : '已儲存修改');
+      selectTransactionDate(merged);
+      clearEditingTransaction();
+      showToast('已儲存修改');
 
       void (async () => {
         if (isOffline()) {
@@ -697,24 +695,14 @@ const App: React.FC = () => {
   const updateTransaction = (updated: Transaction) =>
     editingTransaction ? commitRevision(editingTransaction, updated, reportContext?.config) : Promise.resolve(false);
 
-  const editReportTransaction = async (id: string, before?: Transaction) => {
+  const editReportTransaction = async (id: string, history?: ReportHistory) => {
     try {
       const [latest, config] = await db.transaction('r', db.transactions, db.settings,
         () => Promise.all([db.transactions.get(id), readCredentials()]));
-      if (latest) handleEditItem(latest, { before, config });
+      if (latest) handleEditItem(latest, { history, config });
       else showToast('本機已無這筆交易');
     } catch {
       showToast('無法讀取本機交易');
-    }
-  };
-
-  const restoreTransaction = async (entry: PullReportEntry, confirm: () => Promise<boolean>) => {
-    if (!canRestore(entry)) return;
-    try {
-      const config = await readCredentials();
-      if (await confirm()) await commitRevision(entry.after, entry.before, config, true);
-    } catch {
-      showToast('無法確認同步設定，未還原交易');
     }
   };
 
@@ -906,7 +894,7 @@ const App: React.FC = () => {
   const transactionModalProps = {
     initialDate: selectedDate,
     editingTransaction,
-    reportBefore: reportContext?.before,
+    reportHistory: reportContext?.history,
     prefilledTransaction,
     onClose: closeTransactionModal,
     onAdd: addTransaction,
@@ -1014,7 +1002,6 @@ const App: React.FC = () => {
             transactions={transactions}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onEdit={editReportTransaction}
-            onRestore={restoreTransaction}
             focusReportId={focusedPullReportId}
             onClose={() => navigateBack('settings')}
             onDeleteReport={deletePullReport}

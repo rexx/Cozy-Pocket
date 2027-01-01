@@ -1,10 +1,11 @@
+import type { ReportHistory } from './services/transactionRevision';
 import type { Credentials } from './services/syncCredentialsService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Transaction } from './types';
 import type { TransactionSyncInfo } from './components/AddTransactionModal';
 import { formatReadableDateTime, toEpochSeconds } from './time';
 
-type ReportContext = { before?: Transaction; config: Credentials };
+type ReportContext = { history?: ReportHistory; config: Credentials };
 
 export function useTransactionModal(transactions: Transaction[]) {
   const [isModalOpen, setIsModalOpen] = useState(false);

@@ -414,7 +414,33 @@ const prepareMockPullFixture = async (year: string): Promise<PullApiItem[]> => {
       version: 1,
     }),
   ];
+  // Named, deterministic pairs for the report editor. Only the local mock creates these.
+  const empty = { name: '', merchant: '', tags: '', note: '' };
+  const filled = { name: '野餐便當', merchant: '公園小舖', tags: '午餐 野餐', note: '一起野餐' };
+  const reportPairs = [
+    {
+      local: buildMockTransaction(year, 'report-all-fields', {
+        name: '全欄位・午餐', merchant: '街角便當店', tags: '午餐 外帶', note: '原始支出',
+        timestamp: timestamp + 1, amount: -185,
+      }),
+      cloud: buildMockTransaction(year, 'report-all-fields', {
+        type: '收入', categoryId: 'salary', subCategoryId: undefined,
+        name: '全欄位・薪資', merchant: '星光工作室', tags: '工作 薪資', note: '雲端收入',
+        timestamp: timestamp + 86419, amount: 3200.75, currency: 'USD', paymentMethod: '轉帳', version: 2,
+      }),
+    },
+    ...['report-empty-before', 'report-empty-after'].map((id, i) => ({
+      local: buildMockTransaction(year, id, i ? filled : empty),
+      cloud: buildMockTransaction(year, id, { ...(i ? empty : filled), version: 2 }),
+    })),
+  ];
+  // Recreate unchanged examples, but never reset edits or pending work on another mock run.
+  const existing = await db.transactions.bulkGet(reportPairs.map(pair => pair.local.id));
   const cloudNewerPairs = [
+    ...reportPairs.filter(({ cloud }, index) => {
+      const row = existing[index];
+      return !row || (row.syncStatus === 'synced' && compareLocalAndCloud(row, cloud) === 'same');
+    }),
     {
       cloud: buildMockTransaction(year, 'cloud-newer-market', {
         name: 'Mock cloud newer market',
@@ -1030,6 +1056,8 @@ const prepareUploadBatch = (config: SyncConfig, candidates: Transaction[]) =>
   withCurrentConfig(config, async () => {
     const batch: Transaction[] = [];
     for (const item of candidates) {
+      // Annual mock fixtures live in the same IndexedDB after an endpoint switch.
+      if (!isMockSyncConfig(config) && isMockDemoTransactionId(item.id)) continue;
       if (await updateUploadStatus(item, 'syncing', undefined, true)) batch.push(item);
     }
     return batch;
@@ -1231,7 +1259,7 @@ const mergePullItems = async (
   const all = await db.transactions.toArray();
   const localById = new Map(all.map(tx => [tx.id, tx]));
   const localTransactions = all.filter(tx => getTransactionYear(tx) === normalizedYear &&
-    (!isMockSyncConfig(config) || isMockDemoTransactionId(tx.id, normalizedYear)));
+    (isMockSyncConfig(config) ? isMockDemoTransactionId(tx.id, normalizedYear) : !isMockDemoTransactionId(tx.id)));
   const cloudById = new Map<string, Transaction>();
   const pushBackItems: Transaction[] = [];
 

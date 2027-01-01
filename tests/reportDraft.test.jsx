@@ -30,8 +30,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
-async function open(before) {
-  await act(async () => root.render(<AddTransactionModal editingTransaction={live} reportBefore={before}
+async function open(before, after = live) {
+  await act(async () => root.render(<AddTransactionModal editingTransaction={live} reportHistory={before && { before, after }}
     initialDate={new Date()} suggestions={{ merchants: [], names: [], tags: [] }}
     onClose={close} onUpdate={update} />));
 }
@@ -95,4 +95,27 @@ test('an empty Before clears only explicitly chosen fields in the draft', async 
   expect(update).not.toHaveBeenCalled();
   await save();
   expect(update.mock.calls[0][0]).toMatchObject({ name: '', merchant: '', tags: '', timestamp: live.timestamp });
+});
+
+test('historical After stays independent of a newer live baseline across repeated selections', async () => {
+  const after = Object.freeze({ ...live, merchant: 'Cloud', name: '', timestamp: 1735722007, tags: 'Cloud Tag' });
+  await open(old, after);
+  const chooseAfter = field => click(document.querySelector('[aria-label="套用 After 的' + field + '"]'));
+  const merchant = document.querySelector('[placeholder=商家]');
+  expect(merchant.value).toBe('Latest');
+  for (let i = 0; i < 2; i++) {
+    await click(button('商家'));
+    expect(merchant.value).toBe('7-11');
+    await chooseAfter('商家');
+    expect(merchant.value).toBe('Cloud');
+  }
+  await chooseAfter('名稱');
+  await chooseAfter('日期時間');
+  await click(button('Tag'));
+  await click(button('付款方式'));
+  expect(update).not.toHaveBeenCalled();
+  await save();
+  expect(update).toHaveBeenCalledOnce();
+  expect(update.mock.calls[0][0]).toMatchObject({ merchant: 'Cloud', name: '', timestamp: after.timestamp,
+    tags: old.tags, paymentMethod: old.paymentMethod, id: live.id });
 });

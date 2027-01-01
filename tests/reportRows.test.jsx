@@ -12,7 +12,6 @@ const before = {
 const after = { ...before, name: 'After name', timestamp: 1735722019, merchant: 'x'.repeat(180) };
 const pair = { transactionId: before.id, before, after, action: 'updatedFromCloud', reason: 'content_mismatch' };
 const onEdit = vi.fn();
-const onRestore = vi.fn();
 let root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -32,7 +31,7 @@ async function open(entry, transactions, category) {
       failed: 0, pushedBackToCloud: 0, [entry.action]: 1 },
   };
   await act(async () => root.render(
-    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} onRestore={onRestore} />
+    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} />
   ));
   await act(async () => Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes(category)).click());
   expect(document.body.textContent).not.toContain('編輯交易');
@@ -40,17 +39,15 @@ async function open(entry, transactions, category) {
 const rows = () => Array.from(document.querySelectorAll('h3'));
 const editable = () => document.querySelector('[role="button"][aria-label^="編輯本機最新交易"]');
 
-test('Before is read-only and After requests the live ID, even after a later edit', async () => {
+test('Both rows request the same live ID and historical pair, even after a later edit', async () => {
   await open(pair, [{ ...after, version: 3, name: 'Latest' }], '雲端覆蓋本機');
   expect(rows().map(h => h.textContent)).toEqual(['Before name', 'After name']);
   expect(document.body.textContent).toContain(after.merchant);
   expect(document.body.textContent).toMatch(/:01.*:19/s);
   rows()[0].click();
-  expect(onEdit).not.toHaveBeenCalled();
   rows()[1].click();
-  expect(onEdit.mock.calls).toEqual([['demo', before]]);
-  expect(onRestore).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain('無法還原');
+  expect(onEdit.mock.calls).toEqual([['demo', { before, after }], ['demo', { before, after }]]);
+  expect(rows()[0].closest('.overflow-hidden')).toBe(rows()[1].closest('.overflow-hidden'));
 });
 
 test.each([
@@ -82,7 +79,7 @@ test('only changed values are marked inside the two shared rows', async () => {
   expect(marks.map(m => m.textContent)).toEqual(['商家：7-11', '商家：other']);
   expect(marks.every(m => m.closest('.group')?.querySelector('h3'))).toBe(true);
   expect(document.body.textContent).not.toContain('有變更');
-  expect(document.body.textContent).toContain('還原交易');
+  expect(document.body.textContent).not.toContain('還原交易');
 });
 
 test('hidden, empty and composite fields are legible without a separate diff', async () => {
