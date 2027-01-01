@@ -61,7 +61,7 @@ jobs:
 
   build:
     needs: resolve
-    if: github.event_name != 'workflow_run' && inputs.action != 'remove' && inputs.action != 'recover' && inputs.action != 'rollback'
+    if: needs.resolve.outputs.skip != 'true' && github.event_name != 'workflow_run' && inputs.action != 'remove' && inputs.action != 'recover' && inputs.action != 'rollback'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -102,6 +102,7 @@ jobs:
       artifact: ${{ steps.name.outputs.artifact }}
       revision: ${{ steps.publish.outputs.revision }}
       live: ${{ steps.publish.outputs.live }}
+      skip: ${{ steps.publish.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,15 +125,19 @@ jobs:
           CHANNEL: ${{ needs.resolve.outputs.channel }}
         run: bash scripts/pages/publish.sh
       - id: name
+        if: steps.publish.outputs.skip != 'true'
         run: echo "artifact=pages-$(uuidgen)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v5
+        if: steps.publish.outputs.skip != 'true'
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: state/site
 
   deploy:
     needs: compose
-    if: "!cancelled() && github.run_attempt == '1' && needs.compose.result == 'success'"
+    if: >-
+      !cancelled() && github.run_attempt == '1' && needs.compose.result == 'success' &&
+      needs.compose.outputs.skip != 'true'
     runs-on: ubuntu-latest
     environment: github-pages
     permissions:

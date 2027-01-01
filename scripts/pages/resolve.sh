@@ -6,7 +6,18 @@ sha=$GITHUB_SHA
 case "$ACTION" in
   recover|rollback) [[ "$VALUE" =~ ^[0-9]+$ ]]; channel="" ;;
   staging)
-    [[ -z "$VALUE" && "$sha" == "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" ]]
+    [[ -z "$VALUE" && "$sha" =~ ^[a-f0-9]{40}$ ]]
+    main_sha=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+    [[ "$main_sha" =~ ^[a-f0-9]{40}$ ]]
+    if [[ "$sha" != "$main_sha" ]]; then
+      # A newer automatic main push supersedes this candidate, before any state write.
+      [[ "${GITHUB_EVENT_NAME:-}" == push ]]
+      message="Skipped superseded staging build: main advanced from $sha to $main_sha. No deployment."
+      echo "$message" >&2
+      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then echo "$message" >> "$GITHUB_STEP_SUMMARY"; fi
+      echo 'skip=true'
+      exit 0
+    fi
     channel=staging ;;
   preview|remove)
     [[ "$VALUE" =~ ^[1-9][0-9]{0,8}$ ]]
