@@ -76,8 +76,8 @@ const Toast: React.FC<{ message: string; exiting: boolean }> = ({ message, exiti
     className={`fixed left-1/2 w-max max-w-[min(24rem,calc(100vw-2rem))] z-[9998] -translate-x-1/2 transition motion-reduce:transition-none starting:translate-y-3 starting:opacity-0 pointer-events-none ${exiting ? 'translate-y-3 opacity-0' : ''}`}
     style={{ bottom: '7rem', transitionDuration: `${TOAST_EXIT_MS}ms` }}
   >
-    <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 shadow-2xl backdrop-blur-md">
-      <p className="text-sm font-bold text-emerald-200 text-center line-clamp-2 wrap-anywhere">{message}</p>
+    <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/15 light:bg-emerald-50 px-4 py-3 shadow-2xl backdrop-blur-md">
+      <p className="text-sm font-bold text-success text-center line-clamp-2 wrap-anywhere">{message}</p>
     </div>
   </div>
 );
@@ -880,9 +880,9 @@ const App: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] items-center justify-center">
+      <div className="flex flex-col h-full w-full bg-canvas items-center justify-center">
         <div className="w-12 h-12 border-4 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin"></div>
-        <p className="mt-4 text-gray-500 font-bold text-xs uppercase tracking-widest">載入中...</p>
+        <p className="mt-4 text-hint font-bold text-xs uppercase tracking-widest">載入中...</p>
       </div>
     );
   }
@@ -918,7 +918,7 @@ const App: React.FC = () => {
 
   if (activeView === 'stats') {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+      <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
         <LazyPanel key="MonthlyStatsPage" onClose={() => navigateBack('home')}>
@@ -940,7 +940,7 @@ const App: React.FC = () => {
 
   if (activeView === 'settings' || settingsSection) {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+      <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
         <LazyPanel key="SettingsPage" onClose={() => navigateBack('home')}>
@@ -994,7 +994,7 @@ const App: React.FC = () => {
 
   if (activeView === 'pull-reports') {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+      <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
         <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
@@ -1015,7 +1015,7 @@ const App: React.FC = () => {
 
   if (activeView === 'sync') {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+      <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
         <LazyPanel key="SyncStatusPage" onClose={closeSyncStatusPage}>
@@ -1036,7 +1036,7 @@ const App: React.FC = () => {
 
   if (activeView === 'search') {
     return (
-      <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+      <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
         <SearchHeader
@@ -1060,7 +1060,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
+    <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
       <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
       {toast && <Toast {...toast} />}
       <HomePage

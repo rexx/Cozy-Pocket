@@ -73,14 +73,14 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
     : `目前沒有「${STATUS_META[filter].label}」項目`;
   const filterClass = (key: SyncFilter) => (
     `min-h-11 rounded-xl border px-2 py-2 text-center text-xs font-bold ${filter === key
-      ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
-      : 'border-white/10 bg-[#24273c]/60 text-gray-300'}`
+      ? 'border-cyan-400 bg-cyan-500/15 text-link'
+      : 'border-edge/10 bg-panel/60 text-label'}`
   );
 
   const statusOrder: SyncStatusKey[] = ['pending', 'syncing', 'error', 'synced'];
 
   return (
-    <div className="h-full w-full bg-[#1a1c2c] text-slate-200">
+    <div className="h-full w-full bg-canvas text-body">
       <div className="h-full flex flex-col">
         <PageHeader
           title="同步狀態"
@@ -98,16 +98,16 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
             </button>
           )}
         />
-        <div className="px-4 py-2 border-b border-white/5 bg-[#1e1e2d]">
-          <p className="text-[10px] font-bold text-gray-500">待同步與同步結果總覽</p>
+        <div className="px-4 py-2 border-b border-edge/5 bg-toolbar">
+          <p className="text-[10px] font-bold text-hint">待同步與同步結果總覽</p>
         </div>
         {isOffline && (
-          <div className="px-4 py-2 border-b border-amber-400/10 bg-amber-500/10 text-[11px] font-bold text-amber-200">
+          <div className="px-4 py-2 border-b border-amber-400/10 bg-amber-500/10 text-[11px] font-bold text-caution">
             目前離線，待同步資料會保留在本機，恢復連線後再手動或自動補送。
           </div>
         )}
 
-        <div className="px-4 py-3 border-b border-white/5 grid grid-cols-4 gap-2 bg-[#1c1f30]">
+        <div className="px-4 py-3 border-b border-edge/5 grid grid-cols-4 gap-2 bg-counter">
           {statusOrder.map((statusKey) => (
             <button
               key={statusKey}
@@ -135,7 +135,7 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
             type="button"
             onClick={onSyncNow}
             disabled={isSyncing || isOffline}
-            className="mx-4 mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500/15 text-xs font-bold text-cyan-200 disabled:opacity-50"
+            className="mx-4 mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-cyan-500/15 text-xs font-bold text-link disabled:opacity-50"
           >
             <RefreshCw size={15} className={isSyncing ? 'animate-spin' : ''} />
             {isOffline ? '離線中，連線後可重試' : isSyncing ? '同步中' : '重新同步所有未完成項目'}
@@ -144,9 +144,9 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
 
         <div key={filter} className="flex-1 overflow-y-auto no-scrollbar px-4 pt-4">
           {visibleTransactions.length > 0 ? (
-            <div className="rounded-2xl border border-white/10 bg-[#24273c]/40 overflow-hidden">
+            <div className="rounded-2xl border border-edge/10 bg-panel/40 overflow-hidden">
               {visibleTransactions.map((tx) => (
-                <div key={tx.id} className="border-b border-white/5 last:border-0">
+                <div key={tx.id} className="border-b border-edge/5 last:border-0">
                   <TransactionItem
                     transaction={tx}
                     onClick={onTransactionClick}
@@ -156,8 +156,8 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
                   {tx.syncStatus === 'error' && tx.lastSyncError && (
                     <div className="px-4 py-4">
                       <div className="rounded-none border border-rose-400/20 bg-rose-500/10 px-3 py-2">
-                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-rose-200">詳細錯誤</p>
-                        <p className="mt-1 break-all text-[11px] font-medium leading-relaxed text-rose-100">
+                        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-error">詳細錯誤</p>
+                        <p className="mt-1 break-all text-[11px] font-medium leading-relaxed text-rose-100 light:text-negative">
                           {tx.lastSyncError}
                         </p>
                       </div>
@@ -167,7 +167,7 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-[11px] text-gray-600 font-bold text-center">
+            <div className="rounded-xl border border-dashed border-edge/10 px-3 py-4 text-[11px] text-subtle font-bold text-center">
               {transactions.length === 0 ? '目前沒有同步資料' : emptyText}
             </div>
           )}

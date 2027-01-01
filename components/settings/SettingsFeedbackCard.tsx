@@ -7,24 +7,24 @@ import type { SettingsStatus, SettingsStatusAction, SettingsStatusType } from '.
 export type SettingsFeedbackTone = Exclude<SettingsStatusType, 'idle'>;
 
 const feedbackCardClassName: Record<SettingsFeedbackTone, string> = {
-  error: 'border-red-500/20 bg-red-500/10 text-red-200',
-  success: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-200',
-  warning: 'border-amber-400/20 bg-amber-500/10 text-slate-200',
-  info: 'border-cyan-400/20 bg-cyan-500/10 text-slate-200',
+  error: 'border-red-500/20 bg-red-500/10 text-red-200 light:text-danger',
+  success: 'border-emerald-500/20 bg-emerald-500/10 text-success',
+  warning: 'border-amber-400/20 bg-amber-500/10 text-body',
+  info: 'border-cyan-400/20 bg-cyan-500/10 text-body',
 };
 
 const feedbackTitleClassName: Record<SettingsFeedbackTone, string> = {
-  error: 'text-red-200',
-  success: 'text-emerald-200',
-  warning: 'text-amber-300',
-  info: 'text-cyan-200',
+  error: 'text-red-200 light:text-danger',
+  success: 'text-success',
+  warning: 'text-amber-300 light:text-warning',
+  info: 'text-link',
 };
 
 const feedbackActionClassName: Record<SettingsFeedbackTone, string> = {
-  error: 'border-red-400/30 bg-red-500/15 text-red-100 hover:bg-red-500/25',
-  success: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/25',
-  warning: 'border-amber-400/30 bg-amber-500/15 text-amber-100 hover:bg-amber-500/25',
-  info: 'border-cyan-400/30 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-500/25',
+  error: 'border-red-400/30 bg-red-500/15 text-red-100 light:text-danger hover:bg-red-500/25',
+  success: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-100 light:text-positive hover:bg-emerald-500/25',
+  warning: 'border-amber-400/30 bg-amber-500/15 text-amber-100 light:text-warning hover:bg-amber-500/25',
+  info: 'border-cyan-400/30 bg-cyan-500/15 text-cyan-100 light:text-action hover:bg-cyan-500/25',
 };
 
 const feedbackIcon: Record<SettingsFeedbackTone, LucideIcon> = {

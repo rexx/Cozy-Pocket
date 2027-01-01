@@ -188,28 +188,28 @@ const SYNC_STATUS_META: Record<TransactionSyncStatus, SyncStatusMeta> = {
     description: '等待背景同步補送。',
     Icon: Clock3,
     panelClassName: 'border-amber-400/20 bg-amber-500/10',
-    iconClassName: 'text-amber-200',
+    iconClassName: 'text-caution',
   },
   syncing: {
     label: '同步中',
     description: '正在上傳這筆交易。',
     Icon: LoaderCircle,
     panelClassName: 'border-cyan-400/20 bg-cyan-500/10',
-    iconClassName: 'text-cyan-200',
+    iconClassName: 'text-link',
   },
   synced: {
     label: '已同步',
     description: '這筆交易已完成上傳。',
     Icon: CircleCheck,
     panelClassName: 'border-emerald-400/20 bg-emerald-500/10',
-    iconClassName: 'text-emerald-200',
+    iconClassName: 'text-success',
   },
   error: {
     label: '同步失敗',
     description: '最近一次上傳失敗。',
     Icon: CircleAlert,
     panelClassName: 'border-rose-400/25 bg-rose-500/10',
-    iconClassName: 'text-rose-200',
+    iconClassName: 'text-error',
   },
 };
 
@@ -360,7 +360,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     });
   };
 
-  const getAiBorderClass = (fields: AiFilledField | AiFilledField[], fallback = 'border-white/5') => {
+  const getAiBorderClass = (fields: AiFilledField | AiFilledField[], fallback = 'border-edge/5') => {
     const candidates = Array.isArray(fields) ? fields : [fields];
     return candidates.some((field) => aiFilledFields.has(field)) ? AI_BORDER_CLASS_NAME : fallback;
   };
@@ -749,7 +749,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   ].filter(Boolean).join(' ');
   const collapsedCategoryBorderClassName = categoryHasValidationError
     ? `border-red-400/20 ${errorPulseClass}`.trim()
-    : getAiBorderClass('category', 'border-white/10');
+    : getAiBorderClass('category', 'border-edge/10');
   const amountCurrencyBorderClassName = validationErrors.amount
     ? `border-red-400/40 ${errorPulseClass}`.trim()
     : getAiBorderClass(['amount', 'currency']);
@@ -874,8 +874,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (items.length === 0) return null;
 
     const chipClassName = tone === 'tag'
-      ? 'border border-cyan-500/20 bg-cyan-500/10 text-cyan-300 hover:border-cyan-400/40 hover:text-cyan-200'
-      : 'border border-white/10 bg-white/5 text-gray-300 hover:border-white/20 hover:text-white';
+      ? 'border border-cyan-500/20 bg-cyan-500/10 text-cyan-300 light:text-action hover:border-cyan-400/40 hover:text-link'
+      : 'border border-edge/10 bg-tint/5 text-label hover:border-edge/20 hover:text-heading';
 
     return (
       <div className="mt-2">
@@ -917,7 +917,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const last = value(after) ?? '';
     if (first === last && initial === first) return null;
     return (
-      <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs leading-5 text-slate-300">
+      <div className="mt-1 flex min-w-0 flex-wrap gap-x-2 text-xs leading-5 text-detail">
         {(['Before', 'After'] as const).map(side => {
           const tx = side === 'Before' ? before : after;
           const text = singleLine(value(tx) || '未填');
@@ -929,7 +929,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 aria-description={value(tx) || '未填，清除此欄'}
                 onPointerDown={label === 'Tag' ? e => e.preventDefault() : undefined}
                 onMouseDown={label === 'Tag' ? e => e.preventDefault() : undefined}
-                className="min-h-11 text-left text-amber-200 whitespace-pre">
+                className="min-h-11 text-left text-caution whitespace-pre">
                 <span className="block rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-1">
                   <b>{side}</b> {text}
                 </span>
@@ -955,7 +955,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const precise = (timestamp: number) => format(toEpochMillis(timestamp), 'yyyy-MM-dd HH:mm:ss');
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#1a1c2c] animate-slide-up select-none overflow-hidden text-slate-200">
+    <div className="fixed inset-0 z-50 flex flex-col bg-canvas animate-slide-up select-none overflow-hidden text-body">
       <div className="flex-none">
         <PageHeader
           title={isEditing ? '修改項目' : '新增項目'}
@@ -968,7 +968,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           )}
         />
         {!isCategoryCollapsed && (
-          <div className="flex bg-[#1e1e2d] border-b border-white/5 no-scrollbar px-4">
+          <div className="flex bg-toolbar border-b border-edge/5 no-scrollbar px-4">
             {(((hasApiKey && !isEditing) ? ['支出', 'AI', '收入'] : ['支出', '收入']) as ModalTab[]).map((tab) => {
               const isActive = activeTab === tab;
               const underlineClass = tab === 'AI'
@@ -982,7 +982,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   key={tab}
                   onClick={() => handleTabChange(tab)}
                   aria-label={isAiTab ? 'AI 快速填寫' : tab}
-                  className={`py-4 text-xs font-bold tracking-widest transition-all relative ${isAiTab ? 'flex-none px-6 flex items-center justify-center' : 'flex-1'} ${isActive ? (isAiTab ? 'text-cyan-300' : 'text-white') : 'text-gray-500'}`}
+                  className={`py-4 text-xs font-bold tracking-widest transition-all relative ${isAiTab ? 'flex-none px-6 flex items-center justify-center' : 'flex-1'} ${isActive ? (isAiTab ? 'text-cyan-300 light:text-action' : 'text-heading') : 'text-hint'}`}
                 >
                   {isAiTab ? (
                     <Sparkles size={18} strokeWidth={2.5} />
@@ -995,10 +995,10 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 pt-6 no-scrollbar bg-gradient-to-b from-[#1e1e2d] to-[#1a1c2c] overscroll-contain">
+      <div className="flex-1 overflow-y-auto px-4 pt-6 no-scrollbar bg-gradient-to-b from-toolbar to-canvas overscroll-contain">
         <div className="min-h-[calc(100%+1px)] space-y-4 pb-10">
         {aiFeedback && !aiError && (
-          <p className={`px-1 text-[11px] font-bold whitespace-pre-line ${aiFeedback.type === 'success' ? 'text-cyan-200' : 'text-amber-200'}`}>
+          <p className={`px-1 text-[11px] font-bold whitespace-pre-line ${aiFeedback.type === 'success' ? 'text-link' : 'text-caution'}`}>
             {aiFeedback.message}
           </p>
         )}
@@ -1006,9 +1006,9 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           <div
             role="alert"
             aria-live="assertive"
-            className={`flex items-start gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-100 shadow-lg ${errorShakeClass}`.trim()}
+            className={`flex items-start gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-red-100 light:text-danger shadow-lg ${errorShakeClass}`.trim()}
           >
-            <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-300" />
+            <AlertCircle size={18} className="mt-0.5 shrink-0 text-red-300 light:text-danger" />
             <div className="space-y-1 text-sm font-bold leading-relaxed">
               {validationMessages.map((message) => (
                 <p key={message}>{message}</p>
@@ -1019,7 +1019,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         {activeTab === 'AI' && (
           <div className="px-2 mb-5 pt-1 pb-3">
             <form onSubmit={handleAiSubmit} className="relative group h-12 rounded-2xl" aria-busy={isAiAnimationVisible}>
-              <div className={`relative flex h-12 items-center rounded-2xl px-4 backdrop-blur-md transition-all ${isAiAnimationVisible ? 'ai-input-pulse-glow bg-[#252538]' : 'bg-[#252538]/60'}`}>
+              <div className={`relative flex h-12 items-center rounded-2xl px-4 backdrop-blur-md transition-all ${isAiAnimationVisible ? 'ai-input-pulse-glow bg-field' : 'bg-field/60'}`}>
                 <svg className="ai-input-svg-border" aria-hidden="true">
                   <defs>
                     {isAiAnimationVisible && (
@@ -1050,14 +1050,14 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     </>
                   )}
                 </svg>
-                <div className="flex-shrink-0 mr-3 text-cyan-400">
+                <div className="flex-shrink-0 mr-3 text-cyan-400 light:text-action">
                   <Sparkles size={16} className={isAiAnimationVisible ? 'animate-pulse' : undefined} />
                 </div>
                 <input
                   ref={aiInputRef}
                   type="text"
                   placeholder="AI 快速填寫，例：拉麵 1500日圓 現金..."
-                  className="bg-transparent text-xs font-medium text-white w-full focus:outline-none placeholder-gray-600"
+                  className="bg-transparent text-xs font-medium text-heading w-full focus:outline-none placeholder-subtle"
                   value={aiInput}
                   onChange={(e) => {
                     setAiInput(e.target.value);
@@ -1071,7 +1071,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     type="submit"
                     aria-label="解析 AI 快速填寫"
                     title="解析 AI 快速填寫"
-                    className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center text-cyan-300 transition-all active:scale-95"
+                    className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center text-cyan-300 light:text-action transition-all active:scale-95"
                   >
                     <SendHorizontal size={15} strokeWidth={2.5} />
                   </button>
@@ -1079,12 +1079,12 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
             </form>
             {isOffline() && (
-              <p className="mt-2 px-1 text-[11px] font-bold text-amber-300">
+              <p className="mt-2 px-1 text-[11px] font-bold text-amber-300 light:text-warning">
                 目前離線，AI 解析暫時不可用。
               </p>
             )}
             {!isOffline() && aiError && (
-              <p className="mt-2 px-1 text-[11px] font-bold text-red-300">
+              <p className="mt-2 px-1 text-[11px] font-bold text-red-300 light:text-danger">
                 {aiError}
               </p>
             )}
@@ -1098,7 +1098,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             <button
               type="button"
               onClick={handleExpandCategoryPicker}
-              className={`w-full rounded-3xl border bg-[#252538] px-3 py-3 shadow-lg transition-all active:scale-[0.99] ${collapsedCategoryBorderClassName}`}
+              className={`w-full rounded-3xl border bg-field px-3 py-3 shadow-lg transition-all active:scale-[0.99] ${collapsedCategoryBorderClassName}`}
             >
               <div className="flex items-center gap-4">
                 <div
@@ -1113,11 +1113,11 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 <div className="min-w-0 text-left">
                   {activeTab === '支出' && currentSubCategory ? (
                     <div className="flex items-baseline gap-3 text-left">
-                      <div className="truncate text-xl font-black leading-none text-white">{currentSubCategory.name}</div>
-                      <div className="truncate text-sm font-bold leading-none text-gray-400">{currentMainCat.name}</div>
+                      <div className="truncate text-xl font-black leading-none text-heading">{currentSubCategory.name}</div>
+                      <div className="truncate text-sm font-bold leading-none text-caption">{currentMainCat.name}</div>
                     </div>
                   ) : (
-                    <div className="truncate text-xl font-black leading-none text-white">{currentMainCat.name}</div>
+                    <div className="truncate text-xl font-black leading-none text-heading">{currentMainCat.name}</div>
                   )}
                 </div>
               </div>
@@ -1125,19 +1125,19 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           ) : activeTab === '支出' && isSubView && currentMainCat ? (
             <div className="grid grid-cols-5 gap-x-2 gap-y-6">
               <button onClick={handleBackToMain} className="flex flex-col items-center gap-2 group">
-                <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-white/5">
+                <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-tint/5">
                   <RotateCcw size={24} color="white" strokeWidth={2.5} />
                 </div>
-                <span className="text-[11px] font-bold text-white">返回</span>
+                <span className="text-[11px] font-bold text-heading">返回</span>
               </button>
               {currentMainCat.subcategories?.map(item => {
                 const IconComp = IconMap[item.icon] || MoreHorizontal;
                 return (
                   <button key={item.id} onClick={() => handleSubCategoryClick(item.id)} className="flex flex-col items-center gap-2 group">
-                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${subCategoryId === item.id ? 'scale-110 ring-2 ring-white/20 shadow-lg' : ''}`} style={{ backgroundColor: currentMainCat.color }}>
+                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${subCategoryId === item.id ? 'scale-110 ring-2 ring-edge/20 shadow-lg' : ''}`} style={{ backgroundColor: currentMainCat.color }}>
                       <IconComp size={24} color="white" strokeWidth={2.5} />
                     </div>
-                    <span className={`text-[11px] font-bold ${subCategoryId === item.id ? 'text-white' : 'text-gray-400'} truncate w-full text-center px-1`}>{item.name}</span>
+                    <span className={`text-[11px] font-bold ${subCategoryId === item.id ? 'text-heading' : 'text-caption'} truncate w-full text-center px-1`}>{item.name}</span>
                   </button>
                 );
               })}
@@ -1148,10 +1148,10 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 const IconComp = IconMap[cat.icon] || MoreHorizontal;
                 return (
                   <button key={cat.id} onClick={() => handleMainCategoryClick(cat.id)} className="flex flex-col items-center gap-2 group">
-                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${categoryId === cat.id ? 'scale-110 ring-2 ring-white/20 shadow-lg' : ''}`} style={{ backgroundColor: cat.color }}>
+                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${categoryId === cat.id ? 'scale-110 ring-2 ring-edge/20 shadow-lg' : ''}`} style={{ backgroundColor: cat.color }}>
                       <IconComp size={24} color="white" strokeWidth={2.5} />
                     </div>
-                    <span className={`text-[11px] font-bold ${categoryId === cat.id ? 'text-white' : 'text-gray-400'} truncate w-full text-center px-1`}>{cat.name}</span>
+                    <span className={`text-[11px] font-bold ${categoryId === cat.id ? 'text-heading' : 'text-caption'} truncate w-full text-center px-1`}>{cat.name}</span>
                   </button>
                 );
               })}
@@ -1171,18 +1171,18 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         <div className={history && [getInitialAmount(), amountText(history.before), amountText(history.after)].some(v => v.length > 4) ? 'grid gap-3' : 'grid grid-cols-2 gap-3'}>
           <div className="min-w-0">
-            <button onClick={togglePaymentMethod} className={`w-full bg-[#252538] rounded-2xl h-14 px-4 flex items-center border active:bg-[#2a2a3e] shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
-              <PaymentIcon size={16} className="text-gray-500" />
-              <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
+            <button onClick={togglePaymentMethod} className={`w-full bg-field rounded-2xl h-14 px-4 flex items-center border active:bg-pressed shadow-lg min-w-0 ${getAiBorderClass('paymentMethod')}`}>
+              <PaymentIcon size={16} className="text-hint" />
+              <span className="text-heading truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
             </button>
             {choices('付款方式', tx => tx.paymentMethod,
               tx => setPaymentMethod(tx.paymentMethod), tx => PAYMENT_METHODS.includes(tx.paymentMethod as PaymentMethod))}
           </div>
           <div className="min-w-0">
-            <div className={`flex items-center bg-[#252538] rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
-              <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-white/10 shrink-0 active:scale-95 transition-transform">
-                <Globe size={14} className="text-gray-500" />
-                <span className="text-[11px] text-gray-300 font-black tracking-widest">{currency}</span>
+            <div className={`flex items-center bg-field rounded-2xl h-14 px-3 border shadow-lg min-w-0 overflow-hidden ${amountCurrencyBorderClassName}`}>
+              <button onClick={toggleCurrency} className="flex items-center gap-1.5 pr-3 mr-3 border-r border-edge/10 shrink-0 active:scale-95 transition-transform">
+                <Globe size={14} className="text-hint" />
+                <span className="text-[11px] text-label font-black tracking-widest">{currency}</span>
               </button>
               <input
                 type="number"
@@ -1197,7 +1197,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     setValidationErrors((prev) => ({ ...prev, amount: undefined }));
                   }
                 }}
-                className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
+                className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-subtle ${activeTab === '收入' ? 'text-rose-400 light:text-negative' : 'text-emerald-400 light:text-positive'}`}
               />
             </div>
             {choices('幣別', tx => tx.currency,
@@ -1211,8 +1211,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className={`bg-[#252538] rounded-2xl h-14 px-4 flex items-center border shadow-lg overflow-hidden ${getAiBorderClass('merchant')}`}>
-              <Store size={16} className="text-gray-500" />
+            <div className={`bg-field rounded-2xl h-14 px-4 flex items-center border shadow-lg overflow-hidden ${getAiBorderClass('merchant')}`}>
+              <Store size={16} className="text-hint" />
               <input
                 type="text"
                 value={merchant}
@@ -1221,7 +1221,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   clearAiField('merchant');
                 }}
                 placeholder="商家"
-                className="bg-transparent text-white text-right focus:outline-none w-full font-bold placeholder-gray-700 text-sm ml-2"
+                className="bg-transparent text-heading text-right focus:outline-none w-full font-bold placeholder-faint text-sm ml-2"
               />
             </div>
             {choices('商家', tx => tx.merchant,
@@ -1235,8 +1235,8 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             />
           </div>
           <div>
-            <div className={`bg-[#252538] rounded-2xl h-14 px-4 flex items-center border shadow-lg overflow-hidden ${getAiBorderClass('name')}`}>
-              <Tag size={16} className="text-gray-500" />
+            <div className={`bg-field rounded-2xl h-14 px-4 flex items-center border shadow-lg overflow-hidden ${getAiBorderClass('name')}`}>
+              <Tag size={16} className="text-hint" />
               <input
                 type="text"
                 placeholder="名稱"
@@ -1245,7 +1245,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                   setName(e.target.value);
                   clearAiField('name');
                 }}
-                className="w-full bg-transparent text-right text-sm font-bold focus:outline-none placeholder-gray-600 text-white ml-2"
+                className="w-full bg-transparent text-right text-sm font-bold focus:outline-none placeholder-subtle text-heading ml-2"
               />
             </div>
             {choices('名稱', tx => tx.name,
@@ -1261,13 +1261,13 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
-            <CalendarIcon size={16} className="text-gray-500" />
-            <input type="date" value={currentDateStr} onChange={(e) => { setExactTime(undefined); setCurrentDateStr(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+          <div className="bg-field h-14 px-4 rounded-2xl border border-edge/5 shadow-lg flex items-center">
+            <CalendarIcon size={16} className="text-hint" />
+            <input type="date" value={currentDateStr} onChange={(e) => { setExactTime(undefined); setCurrentDateStr(e.target.value); }} className="bg-transparent text-heading text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'light dark' }} />
           </div>
-          <div className="bg-[#252538] h-14 px-4 rounded-2xl border border-white/5 shadow-lg flex items-center">
-            <Clock size={16} className="text-gray-500" />
-            <input type="time" value={currentTime} onChange={(e) => { setExactTime(undefined); setCurrentTime(e.target.value); }} className="bg-transparent text-white text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'dark' }} />
+          <div className="bg-field h-14 px-4 rounded-2xl border border-edge/5 shadow-lg flex items-center">
+            <Clock size={16} className="text-hint" />
+            <input type="time" value={currentTime} onChange={(e) => { setExactTime(undefined); setCurrentTime(e.target.value); }} className="bg-transparent text-heading text-xs font-bold text-right w-full ml-2" style={{ colorScheme: 'light dark' }} />
           </div>
         </div>
 
@@ -1277,17 +1277,17 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           setCurrentTime(format(toEpochMillis(tx.timestamp), 'HH:mm'));
         })}
 
-        <div className="bg-[#252538] rounded-2xl p-4 border border-white/5 shadow-lg transition-all focus-within:border-white/20">
+        <div className="bg-field rounded-2xl p-4 border border-edge/5 shadow-lg transition-all focus-within:border-edge/20">
           <div className="flex flex-wrap gap-2 mb-2">
             {tagList.map((tag, index) => (
-              <span key={index + tag} className={`${history ? "max-w-full [overflow-wrap:anywhere]" : ""} flex items-center gap-1 bg-cyan-500/10 text-cyan-400 text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20`}>
+              <span key={index + tag} className={`${history ? "max-w-full [overflow-wrap:anywhere]" : ""} flex items-center gap-1 bg-cyan-500/10 text-cyan-400 light:text-action text-[10px] font-black px-2 py-1 rounded-lg border border-cyan-500/20`}>
                 #{tag}
-                <button onClick={() => removeTag(tag)} className="p-0.5 hover:text-white"><X size={10} /></button>
+                <button onClick={() => removeTag(tag)} className="p-0.5 hover:text-heading"><X size={10} /></button>
               </span>
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <Hash size={16} className="text-gray-500" />
+            <Hash size={16} className="text-hint" />
             <input 
               ref={tagInputRef}
               type="text"
@@ -1296,7 +1296,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               onChange={(e) => setTagInput(e.target.value)}
               onKeyDown={handleTagKeyDown}
               onBlur={addTag}
-              className="flex-1 bg-transparent text-sm font-bold focus:outline-none placeholder-gray-600 text-white"
+              className="flex-1 bg-transparent text-sm font-bold focus:outline-none placeholder-subtle text-heading"
             />
           </div>
           {choices('Tag', tx => tx.tags,
@@ -1317,7 +1317,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           />
         </div>
 
-        <div className={`bg-[#252538] rounded-2xl px-4 py-2 min-h-[156px] border shadow-lg transition-all focus-within:border-white/20 ${getAiBorderClass('note')}`}>
+        <div className={`bg-field rounded-2xl px-4 py-2 min-h-[156px] border shadow-lg transition-all focus-within:border-edge/20 ${getAiBorderClass('note')}`}>
           <textarea
             rows={4}
             placeholder="輸入備註..."
@@ -1326,7 +1326,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               setNote(e.target.value);
               clearAiField('note');
             }}
-            className="w-full h-full min-h-[140px] bg-transparent resize-none text-sm focus:outline-none placeholder-gray-700 text-white font-light leading-relaxed"
+            className="w-full h-full min-h-[140px] bg-transparent resize-none text-sm focus:outline-none placeholder-faint text-heading font-light leading-relaxed"
           />
         </div>
 
@@ -1335,10 +1335,10 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
         {isEditing && (
           <>
-            <button onClick={handleDuplicate} className="w-full py-5 text-cyan-400 text-sm font-bold flex items-center justify-center gap-2 bg-cyan-500/5 rounded-2xl border border-cyan-500/10 active:bg-cyan-500/20 transition-all mt-4">
+            <button onClick={handleDuplicate} className="w-full py-5 text-cyan-400 light:text-action text-sm font-bold flex items-center justify-center gap-2 bg-cyan-500/5 rounded-2xl border border-cyan-500/10 active:bg-cyan-500/20 transition-all mt-4">
               <Copy size={20} /><span>複製項目</span>
             </button>
-            <button onClick={handleDelete} className="w-full py-5 text-red-500 text-sm font-bold flex items-center justify-center gap-2 bg-red-500/5 rounded-2xl border border-red-500/10 active:bg-red-500/20 transition-all">
+            <button onClick={handleDelete} className="w-full py-5 text-red-500 light:text-danger text-sm font-bold flex items-center justify-center gap-2 bg-red-500/5 rounded-2xl border border-red-500/10 active:bg-red-500/20 transition-all">
               <Trash2 size={20} /><span>刪除這筆紀錄</span>
             </button>
             <div className={`rounded-2xl border px-4 py-4 shadow-lg ${syncStatusMeta.panelClassName}`}>
@@ -1350,20 +1350,20 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                     disabled={isRetryDisabled}
                     title={retryButtonTitle}
                     aria-label={retryButtonTitle}
-                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/5 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${syncStatusMeta.iconClassName}`}
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint/5 transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 ${syncStatusMeta.iconClassName}`}
                   >
                     <SyncStatusIcon size={18} />
                   </button>
                 ) : (
-                  <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/5 ${syncStatusMeta.iconClassName}`}>
+                  <div className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-tint/5 ${syncStatusMeta.iconClassName}`}>
                     <SyncStatusIcon size={18} className={syncStatus === 'syncing' ? 'animate-spin' : undefined} />
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-black text-white">{syncStatusMeta.label}</p>
-                  <p className="mt-2 text-xs font-bold leading-relaxed text-slate-300">{syncStatusDescription}</p>
+                  <p className="text-sm font-black text-heading">{syncStatusMeta.label}</p>
+                  <p className="mt-2 text-xs font-bold leading-relaxed text-detail">{syncStatusDescription}</p>
                   {hasSyncError && syncInfo?.lastSyncError && (
-                    <p className="mt-3 break-all rounded-xl border border-rose-300/15 bg-rose-950/20 px-3 py-2 text-[11px] font-medium leading-relaxed text-rose-100">
+                    <p className="mt-3 break-all rounded-xl border border-rose-300/15 bg-rose-950/20 px-3 py-2 text-[11px] font-medium leading-relaxed text-rose-100 light:text-negative">
                       {syncInfo.lastSyncError}
                     </p>
                   )}

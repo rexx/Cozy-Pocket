@@ -36,8 +36,8 @@ export default function DeveloperToolsPanel({ onNotify }: { onNotify: (message: 
   return (
     <>
       <section className={sectionPanelClassName}>
-        <h2 className="font-black text-white">建置資訊</h2>
-        <div className="mt-2 space-y-1 text-sm text-slate-300 select-text">
+        <h2 className="font-black text-heading">建置資訊</h2>
+        <div className="mt-2 space-y-1 text-sm text-detail select-text">
           <p>建置環境 <code>{environment}</code></p>
           <p>App 版本 <code>v{__APP_VERSION__}</code></p>
           <p>Git 提交 <code>{__BUILD_COMMIT__}</code></p>
@@ -45,8 +45,8 @@ export default function DeveloperToolsPanel({ onNotify }: { onNotify: (message: 
         </div>
       </section>
       <section className={sectionPanelClassName}>
-        <h2 className="font-black text-white">Toast 測試</h2>
-        <p className="mt-1 text-sm text-slate-300">只顯示通知，不會變更資料或同步。</p>
+        <h2 className="font-black text-heading">Toast 測試</h2>
+        <p className="mt-1 text-sm text-detail">只顯示通知，不會變更資料或同步。</p>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           <button type="button" className={sectionCyanButtonClassName} onClick={() => testToast('短訊息測試')}>
             <Bell size={16} />短訊息

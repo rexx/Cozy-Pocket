@@ -60,13 +60,13 @@ const AiSection: React.FC<AiSectionProps> = ({
               儲存 AI 設定
             </button>
           </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs font-bold text-slate-300">
+          <div className="rounded-2xl border border-edge/10 bg-tint/5 px-4 py-3 text-xs font-bold text-detail">
             {hasGeminiApiKey ? 'Gemini API key 已儲存於此瀏覽器；清空欄位後儲存即可移除。' : '尚未設定 Gemini API key，AI 快速填寫已停用。'}
           </div>
         </div>
       </div>
       {isOffline && (
-        <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-200">
+        <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs font-bold text-caution">
           目前離線，AI 解析需要恢復網路後才能使用。
         </div>
       )}

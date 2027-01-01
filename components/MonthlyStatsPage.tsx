@@ -369,7 +369,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
     }
     return b.timestamp - a.timestamp;
   });
-  const monthNavButtonClassName = 'pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-[#24273c]/80 text-gray-300 shadow-lg transition-all hover:text-white active:scale-90';
+  const monthNavButtonClassName = 'pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-edge/10 bg-panel/80 text-label shadow-lg transition-all hover:text-heading active:scale-90';
   const getSectionKey = (currency: string, type: TransactionType) => `${currency}:${type}`;
   const getCategoryKey = (item: CategoryStatsItem) => `${item.currency}:${item.type}:${item.categoryId}`;
   const getMerchantKey = (item: MerchantStatsItem) => (
@@ -477,10 +477,10 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
     return (
       <div>
         <div className="mb-2 flex items-center justify-between gap-3">
-          <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${isIncome ? 'text-rose-300/70' : 'text-emerald-300/70'}`}>
+          <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${isIncome ? 'text-rose-300/70 light:text-negative' : 'text-emerald-300/70 light:text-positive'}`}>
             {type}商家
           </p>
-          <p className="shrink-0 text-[10px] font-black text-gray-500">
+          <p className="shrink-0 text-[10px] font-black text-hint">
             {groupCount} 筆
           </p>
         </div>
@@ -507,7 +507,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     className={`w-full rounded-2xl border p-3 text-left transition-all active:scale-[0.99] ${
                       isExpanded
                         ? 'rounded-b-none border-b-0 border-cyan-300/25 bg-cyan-500/10'
-                        : 'border-white/8 bg-white/[0.035] hover:border-white/15 hover:bg-white/[0.055]'
+                        : 'border-edge/8 bg-tint/[0.035] hover:border-edge/15 hover:bg-tint/[0.055]'
                     }`}
                     aria-expanded={isExpanded}
                   >
@@ -520,30 +520,30 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-black text-gray-100">{item.merchant}</p>
-                        <p className="mt-1 text-[11px] font-bold text-gray-500">
+                        <p className="truncate text-sm font-black text-title">{item.merchant}</p>
+                        <p className="mt-1 text-[11px] font-bold text-hint">
                           {item.count} 筆 · {percentage}%
                         </p>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
                         <div className="text-right">
-                          <p className={`text-sm font-black tabular-nums ${isIncome ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          <p className={`text-sm font-black tabular-nums ${isIncome ? 'text-rose-300 light:text-negative' : 'text-emerald-300 light:text-positive'}`}>
                             {isIncome ? '+' : '-'}{formatStatAmount(item.total, currency)}
                           </p>
-                          <p className="mt-1 text-[9px] font-black text-gray-600">
+                          <p className="mt-1 text-[9px] font-black text-subtle">
                             {formatStatAmount(typeTotal, currency)}
                           </p>
                         </div>
                         <ChevronDown
                           size={16}
-                          className={`text-gray-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                          className={`text-hint transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                           strokeWidth={2.4}
                         />
                       </div>
                     </div>
 
-                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/5">
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-tint/5">
                       <div
                         className="h-full rounded-full"
                         style={{
@@ -556,7 +556,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
 
                   {isExpanded && (
                     <div className="rounded-2xl rounded-t-none border border-t-0 border-cyan-300/25 bg-cyan-500/[0.06] p-2.5">
-                      <div className="overflow-hidden rounded-[1.2rem] border border-white/8 bg-[#1b1f31]/85">
+                      <div className="overflow-hidden rounded-[1.2rem] border border-edge/8 bg-row/85">
                         {sortedItemTransactions.length > 0 ? (
                           sortedItemTransactions.map((transaction) => (
                             <TransactionItem
@@ -569,7 +569,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                             />
                           ))
                         ) : (
-                          <div className="px-5 py-6 text-center text-sm font-bold text-gray-500">
+                          <div className="px-5 py-6 text-center text-sm font-bold text-hint">
                             沒有符合條件的交易項目
                           </div>
                         )}
@@ -581,7 +581,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
             })}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.025] px-4 py-5 text-center text-xs font-bold text-gray-500">
+          <div className="rounded-2xl border border-dashed border-edge/10 bg-tint/[0.025] px-4 py-5 text-center text-xs font-bold text-hint">
             {emptyMessage}
           </div>
         )}
@@ -601,10 +601,10 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
     return (
       <div>
         <div className="mb-2 flex items-center justify-between gap-3">
-          <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${isIncome ? 'text-rose-300/70' : 'text-emerald-300/70'}`}>
+          <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${isIncome ? 'text-rose-300/70 light:text-negative' : 'text-emerald-300/70 light:text-positive'}`}>
             {type}類別
           </p>
-          <p className="shrink-0 text-[10px] font-black text-gray-500">
+          <p className="shrink-0 text-[10px] font-black text-hint">
             {groupCount} 筆
           </p>
         </div>
@@ -634,7 +634,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     className={`w-full rounded-2xl border p-3 text-left transition-all active:scale-[0.99] ${
                       isExpanded
                         ? 'rounded-b-none border-b-0 border-cyan-300/25 bg-cyan-500/10'
-                        : 'border-white/8 bg-white/[0.035] hover:border-white/15 hover:bg-white/[0.055]'
+                        : 'border-edge/8 bg-tint/[0.035] hover:border-edge/15 hover:bg-tint/[0.055]'
                     }`}
                     aria-expanded={isExpanded}
                   >
@@ -647,30 +647,30 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-black text-gray-100">{categoryName}</p>
-                        <p className="mt-1 text-[11px] font-bold text-gray-500">
+                        <p className="truncate text-sm font-black text-title">{categoryName}</p>
+                        <p className="mt-1 text-[11px] font-bold text-hint">
                           {item.count} 筆 · {percentage}%
                         </p>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
                         <div className="text-right">
-                          <p className={`text-sm font-black tabular-nums ${isIncome ? 'text-rose-300' : 'text-emerald-300'}`}>
+                          <p className={`text-sm font-black tabular-nums ${isIncome ? 'text-rose-300 light:text-negative' : 'text-emerald-300 light:text-positive'}`}>
                             {isIncome ? '+' : '-'}{formatStatAmount(item.total, currency)}
                           </p>
-                          <p className="mt-1 text-[9px] font-black text-gray-600">
+                          <p className="mt-1 text-[9px] font-black text-subtle">
                             {formatStatAmount(typeTotal, currency)}
                           </p>
                         </div>
                         <ChevronDown
                           size={16}
-                          className={`text-gray-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                          className={`text-hint transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                           strokeWidth={2.4}
                         />
                       </div>
                     </div>
 
-                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/5">
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-tint/5">
                       <div
                         className="h-full rounded-full"
                         style={{
@@ -685,7 +685,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     <div className="space-y-3 rounded-2xl rounded-t-none border border-t-0 border-cyan-300/25 bg-cyan-500/[0.06] p-2.5">
                       {item.subcategories.length > 0 && (
                         <div className="space-y-2">
-                          <p className="px-1 text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">
+                          <p className="px-1 text-[10px] font-black uppercase tracking-[0.3em] text-hint">
                             {categoryName}的子類別
                           </p>
                           {item.subcategories.map((subItem) => {
@@ -697,25 +697,25 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                             return (
                               <div
                                 key={`${categoryKey}:${subItem.subCategoryId || 'none'}`}
-                                className="rounded-2xl bg-white/[0.045] px-4 py-3"
+                                className="rounded-2xl bg-tint/[0.045] px-4 py-3"
                               >
                                 <div className="flex items-center justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="truncate text-sm font-black text-gray-100">
+                                    <p className="truncate text-sm font-black text-title">
                                       {subCategoryDisplayName}
                                     </p>
-                                    <p className="mt-1 text-xs font-bold text-gray-500">
+                                    <p className="mt-1 text-xs font-bold text-hint">
                                       {subItem.count} 筆 · {subPercentage}%
                                     </p>
                                   </div>
                                   <div className="flex shrink-0 items-center gap-3">
-                                    <p className="text-sm font-black tabular-nums text-gray-200">
+                                    <p className="text-sm font-black tabular-nums text-value">
                                       {formatStatAmount(subItem.total, currency)}
                                     </p>
                                     <button
                                       type="button"
                                       onClick={() => toggleExcludeSubCategory(item.categoryId, subItem.subCategoryId)}
-                                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-400 transition-all hover:border-white/20 hover:bg-white/10 hover:text-white active:scale-90"
+                                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge/10 bg-tint/5 text-caption transition-all hover:border-edge/20 hover:bg-tint/10 hover:text-heading active:scale-90"
                                       aria-label={`從統計排除 ${subCategoryDisplayName}`}
                                       title={`從統計排除 ${subCategoryDisplayName}`}
                                     >
@@ -723,7 +723,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                                     </button>
                                   </div>
                                 </div>
-                                <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/5">
+                                <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-tint/5">
                                   <div
                                     className="h-full rounded-full"
                                     style={{
@@ -739,10 +739,10 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       )}
 
                       <div className="space-y-2">
-                        <p className="px-1 text-[10px] font-black uppercase tracking-[0.3em] text-gray-500">
+                        <p className="px-1 text-[10px] font-black uppercase tracking-[0.3em] text-hint">
                           {categoryName}的交易明細
                         </p>
-                        <div className="overflow-hidden rounded-[1.2rem] border border-white/8 bg-[#1b1f31]/85">
+                        <div className="overflow-hidden rounded-[1.2rem] border border-edge/8 bg-row/85">
                           {sortedItemTransactions.length > 0 ? (
                             sortedItemTransactions.map((transaction) => (
                               <TransactionItem
@@ -755,7 +755,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                               />
                             ))
                           ) : (
-                            <div className="px-5 py-6 text-center text-sm font-bold text-gray-500">
+                            <div className="px-5 py-6 text-center text-sm font-bold text-hint">
                               沒有符合條件的交易項目
                             </div>
                           )}
@@ -768,7 +768,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
             })}
           </div>
         ) : (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.025] px-4 py-5 text-center text-xs font-bold text-gray-500">
+          <div className="rounded-2xl border border-dashed border-edge/10 bg-tint/[0.025] px-4 py-5 text-center text-xs font-bold text-hint">
             {emptyMessage}
           </div>
         )}
@@ -777,7 +777,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#1a1c2c] text-slate-200">
+    <div className="flex h-full w-full flex-col bg-canvas text-body">
       <PageHeader
         title="統計"
         leftAction={<ArrowLeft size={26} />}
@@ -785,9 +785,9 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
       />
 
       <div className="flex-1 overflow-y-auto">
-        <div className="border-b border-white/5 px-5 py-4">
-          <div className="rounded-2xl border border-white/10 bg-[#24273c]/80 p-3 shadow-lg">
-            <div className="mb-2 grid grid-cols-2 gap-2 rounded-xl bg-[#1f2334]/80 p-1">
+        <div className="border-b border-edge/5 px-5 py-4">
+          <div className="rounded-2xl border border-edge/10 bg-panel/80 p-3 shadow-lg">
+            <div className="mb-2 grid grid-cols-2 gap-2 rounded-xl bg-track/80 p-1">
               {[
                 { id: 'summary', label: '總覽' },
                 { id: 'trend', label: '趨勢' },
@@ -798,8 +798,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                   onClick={() => setViewMode(option.id as StatsViewMode)}
                   className={`rounded-[0.9rem] px-3 py-2 text-sm font-black transition-all ${
                     viewMode === option.id
-                      ? 'bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                      : 'text-caption hover:text-heading'
                   }`}
                 >
                   {option.label}
@@ -807,7 +807,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
               ))}
             </div>
 
-            <div className={`grid grid-cols-2 gap-2 rounded-xl bg-[#1f2334]/80 p-1 ${isTrendView ? 'hidden' : ''}`}>
+            <div className={`grid grid-cols-2 gap-2 rounded-xl bg-track/80 p-1 ${isTrendView ? 'hidden' : ''}`}>
               {[
                 { id: 'month', label: '月份' },
                 { id: 'year', label: '年份' },
@@ -818,8 +818,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                   onClick={() => setPeriodMode(option.id as StatsPeriodMode)}
                   className={`rounded-[0.9rem] px-3 py-2 text-sm font-black transition-all ${
                     periodMode === option.id
-                      ? 'bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                      : 'text-gray-400 hover:text-white'
+                      ? 'bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                      : 'text-caption hover:text-heading'
                   }`}
                 >
                   {option.label}
@@ -827,7 +827,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
               ))}
             </div>
 
-            <div className="my-3 h-px bg-white/8" />
+            <div className="my-3 h-px bg-tint/8" />
 
             <div className="flex items-center justify-between">
               <button
@@ -839,9 +839,9 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                 <ChevronLeft size={18} />
               </button>
               <div className="min-w-0 text-center">
-                <p className="text-xl font-black tracking-tight text-white">{periodLabel}</p>
+                <p className="text-xl font-black tracking-tight text-heading">{periodLabel}</p>
                 {isTrendView && (
-                  <p className="mt-1 text-[10px] font-black uppercase tracking-[0.25em] text-gray-500">
+                  <p className="mt-1 text-[10px] font-black uppercase tracking-[0.25em] text-hint">
                     {trendRangeLabel}
                   </p>
                 )}
@@ -858,14 +858,14 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
           </div>
         </div>
 
-        <div className="border-b border-white/5 px-5 py-4">
+        <div className="border-b border-edge/5 px-5 py-4">
           <div className="flex items-center justify-end gap-2">
             {hasExclusions && (
               <div className="flex items-center">
                 <button
                   type="button"
                   onClick={() => setIsExcludedPanelOpen((prev) => !prev)}
-                  className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 text-[10px] font-black text-gray-300 shadow-lg transition-all hover:text-white active:scale-[0.99]"
+                  className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-edge/10 bg-tint/5 px-3 text-[10px] font-black text-label shadow-lg transition-all hover:text-heading active:scale-[0.99]"
                   aria-expanded={isExcludedPanelOpen}
                   aria-label={isExcludedPanelOpen ? '收合已排除子類別' : '展開已排除子類別'}
                 >
@@ -879,7 +879,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsFilterPanelOpen((prev) => !prev)}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-white/10 bg-white/5 text-gray-300 shadow-lg transition-all hover:text-white active:scale-[0.99]"
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-edge/10 bg-tint/5 text-label shadow-lg transition-all hover:text-heading active:scale-[0.99]"
                 aria-expanded={isFilterPanelOpen}
                 aria-label={isFilterPanelOpen ? '收合篩選' : '展開篩選'}
               >
@@ -891,7 +891,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
               <button
                 type="button"
                 onClick={toggleSortMode}
-                className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 text-[10px] font-black text-gray-300 shadow-lg transition-all hover:text-white active:scale-[0.99]"
+                className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-edge/10 bg-tint/5 px-3 text-[10px] font-black text-label shadow-lg transition-all hover:text-heading active:scale-[0.99]"
                 aria-label={`切換排序，目前為${selectedSortLabel}`}
               >
                 <ArrowDownUp size={12} strokeWidth={2.3} />
@@ -901,7 +901,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
           </div>
 
           {unavailable && (
-            <div role="status" className="mt-3 flex items-center justify-between gap-2 text-xs text-amber-200">
+            <div role="status" className="mt-3 flex items-center justify-between gap-2 text-xs text-caution">
               本期缺少部分條件，常用篩選無結果
               <button type="button" className="shrink-0 py-2" onClick={() => {
                 setKeepCombination(false);
@@ -912,11 +912,11 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
             </div>
           )}
           {isFilterPanelOpen && (
-            <div className="mt-3 rounded-2xl border border-white/10 bg-[#24273c]/70 px-4 py-4 shadow-lg">
+            <div className="mt-3 rounded-2xl border border-edge/10 bg-panel/70 px-4 py-4 shadow-lg">
               <div className="space-y-4">
                 <SavedFilters current={current} categoryName={getCategoryName} apply={applyFilter} />
                 <div>
-                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">TAG</p>
+                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-hint">TAG</p>
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
@@ -925,8 +925,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       aria-pressed={selectedTags.length === 0}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                         selectedTags.length === 0
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                       }`}
                     >
                       全部
@@ -943,8 +943,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                           aria-pressed={isSelected}
                           className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                             isSelected
-                              ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                              : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                              ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                              : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                           }`}
                         >
                           #{tag}
@@ -955,7 +955,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                 </div>
 
                 <div>
-                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">支付方式</p>
+                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-hint">支付方式</p>
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
@@ -963,8 +963,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(''); }}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                         selectedPaymentMethod === ''
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                       }`}
                     >
                       全部
@@ -977,8 +977,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                         onClick={() => { setKeepCombination(false); setSelectedPaymentMethod(paymentMethod); }}
                         className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                           selectedPaymentMethod === paymentMethod
-                            ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                            : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                            ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                            : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                         }`}
                       >
                         {paymentMethod}
@@ -988,7 +988,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                 </div>
 
                 <div>
-                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">類別</p>
+                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-hint">類別</p>
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       type="button"
@@ -997,8 +997,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       aria-pressed={selectedCategoryIds.length === 0}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                         selectedCategoryIds.length === 0
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                       }`}
                     >
                       全部
@@ -1015,8 +1015,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                           aria-pressed={isSelected}
                           className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all ${
                             isSelected
-                              ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                              : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                              ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                              : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                           }`}
                         >
                           {getCategoryName(categoryId)}
@@ -1027,17 +1027,17 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                 </div>
 
                 <div>
-                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">時間範圍</p>
+                  <p className="mb-2 text-[10px] font-black uppercase tracking-[0.35em] text-hint">時間範圍</p>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={excludeFutureTransactions}
                     onClick={() => setExcludeFutureTransactions((prev) => !prev)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left transition-all hover:border-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 active:scale-[0.99]"
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-edge/10 bg-tint/5 px-3 py-2.5 text-left transition-all hover:border-edge/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 active:scale-[0.99]"
                   >
                     <span className="min-w-0">
-                      <span className="block text-xs font-black text-gray-300">排除未來交易</span>
-                      <span className="mt-0.5 block text-[10px] font-black text-gray-500">
+                      <span className="block text-xs font-black text-label">排除未來交易</span>
+                      <span className="mt-0.5 block text-[10px] font-black text-hint">
                         {excludeFutureTransactions ? '已排除未來交易' : '包含未來交易'}
                       </span>
                     </span>
@@ -1046,7 +1046,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                       className={`relative h-6 w-11 shrink-0 rounded-full border transition-all ${
                         excludeFutureTransactions
                           ? 'border-cyan-400/40 bg-cyan-500/15 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-white/10 bg-white/10'
+                          : 'border-edge/10 bg-tint/10'
                       }`}
                     >
                       <span
@@ -1062,15 +1062,15 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
           )}
 
           {hasExclusions && isExcludedPanelOpen && (
-            <div className="mt-3 rounded-2xl border border-white/10 bg-[#24273c]/70 px-4 py-3 shadow-lg">
+            <div className="mt-3 rounded-2xl border border-edge/10 bg-panel/70 px-4 py-3 shadow-lg">
               <div className="mb-2 flex items-center justify-between gap-3">
-                <p className="text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">
+                <p className="text-[10px] font-black uppercase tracking-[0.35em] text-hint">
                   已排除子類別 · {excludedSubCategoryKeys.length}
                 </p>
                 <button
                   type="button"
                   onClick={clearAllExcludedSubCategories}
-                  className="shrink-0 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-black text-gray-300 transition-all hover:text-white active:scale-95"
+                  className="shrink-0 rounded-full border border-edge/10 bg-tint/5 px-3 py-1 text-[10px] font-black text-label transition-all hover:text-heading active:scale-95"
                 >
                   清除全部
                 </button>
@@ -1081,7 +1081,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     key={key}
                     type="button"
                     onClick={() => removeExcludedSubCategory(key)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-black text-gray-300 transition-all hover:text-white active:scale-95"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-edge/10 bg-tint/5 px-3 py-1.5 text-xs font-black text-label transition-all hover:text-heading active:scale-95"
                     aria-label={`取消排除 ${getExclusionDisplayLabel(key)}`}
                     title={`取消排除 ${getExclusionDisplayLabel(key)}`}
                   >
@@ -1119,15 +1119,15 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                 return (
                   <section
                     key={currency}
-                    className="rounded-[1.6rem] border border-white/8 bg-[linear-gradient(180deg,rgba(36,39,60,0.95),rgba(20,24,39,0.95))] p-5 shadow-[0_18px_40px_rgba(0,0,0,0.28)]"
+                    className="rounded-[1.6rem] border border-edge/8 bg-[image:var(--summary-gradient)] p-5 shadow-[0_18px_40px_rgba(0,0,0,0.28)]"
                   >
                     <div className="mb-5 flex items-center justify-between">
                       <div>
-                        <p className="text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">幣別</p>
-                        <h2 className="mt-1 text-2xl font-black tracking-tight text-white">{currency}</h2>
+                        <p className="text-[10px] font-black uppercase tracking-[0.35em] text-hint">幣別</p>
+                        <h2 className="mt-1 text-2xl font-black tracking-tight text-heading">{currency}</h2>
                       </div>
                       <div
-                        className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-black tracking-normal text-gray-400"
+                        className="rounded-full border border-edge/10 bg-tint/5 px-3 py-1.5 text-[10px] font-black tracking-normal text-caption"
                         title={activeFilterFullLabel}
                         aria-label={activeFilterFullLabel}
                       >
@@ -1159,8 +1159,8 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                               : 'border-rose-400/15 bg-rose-500/10'
                           }`}
                         >
-                          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-rose-300/70">收入</p>
-                          <p className="mt-2 text-3xl font-black tracking-tight text-rose-300">
+                          <p className="text-[10px] font-black uppercase tracking-[0.3em] text-rose-300/70 light:text-negative">收入</p>
+                          <p className="mt-2 text-3xl font-black tracking-tight text-rose-300 light:text-negative">
                             +{formatStatAmount(stats.income, currency)}
                           </p>
                         </button>
@@ -1179,15 +1179,15 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                             : 'border-emerald-400/15 bg-emerald-500/10'
                         }`}
                       >
-                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-300/70">支出</p>
-                        <p className="mt-2 text-3xl font-black tracking-tight text-emerald-300">
+                        <p className="text-[10px] font-black uppercase tracking-[0.3em] text-emerald-300/70 light:text-positive">支出</p>
+                        <p className="mt-2 text-3xl font-black tracking-tight text-emerald-300 light:text-positive">
                           -{formatStatAmount(stats.expense, currency)}
                         </p>
                       </button>
                     </div>
 
                     {hasIncome && activeSectionKey === getSectionKey(currency, '收入') && (
-                      <div className="mt-4 overflow-hidden rounded-[1.2rem] border border-white/8 bg-[#1b1f31]/85">
+                      <div className="mt-4 overflow-hidden rounded-[1.2rem] border border-edge/8 bg-row/85">
                         {incomeTransactions.length > 0 ? (
                           incomeTransactions.map((transaction) => (
                             <TransactionItem
@@ -1200,7 +1200,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                             />
                           ))
                         ) : (
-                          <div className="px-5 py-6 text-center text-sm font-bold text-gray-500">
+                          <div className="px-5 py-6 text-center text-sm font-bold text-hint">
                             沒有符合條件的收入項目
                           </div>
                         )}
@@ -1208,7 +1208,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     )}
 
                     {activeSectionKey === getSectionKey(currency, '支出') && (
-                      <div className="mt-4 overflow-hidden rounded-[1.2rem] border border-white/8 bg-[#1b1f31]/85">
+                      <div className="mt-4 overflow-hidden rounded-[1.2rem] border border-edge/8 bg-row/85">
                         {expenseTransactions.length > 0 ? (
                           expenseTransactions.map((transaction) => (
                             <TransactionItem
@@ -1221,7 +1221,7 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                             />
                           ))
                         ) : (
-                          <div className="px-5 py-6 text-center text-sm font-bold text-gray-500">
+                          <div className="px-5 py-6 text-center text-sm font-bold text-hint">
                             沒有符合條件的支出項目
                           </div>
                         )}
@@ -1229,27 +1229,27 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     )}
 
                     {categoryCount > 0 && (
-                      <div className="mt-5 border-t border-white/8 pt-5">
+                      <div className="mt-5 border-t border-edge/8 pt-5">
                         <button
                           type="button"
                           onClick={() => toggleCategoryBreakdownExpanded(currency)}
                           aria-expanded={isCategoryBreakdownExpanded}
                           aria-controls={categoryBreakdownContentId}
-                          className={`flex w-full items-end justify-between gap-3 rounded-2xl border border-transparent px-1 py-1 text-left transition-all hover:border-white/10 hover:bg-white/5 active:scale-[0.99] ${
+                          className={`flex w-full items-end justify-between gap-3 rounded-2xl border border-transparent px-1 py-1 text-left transition-all hover:border-edge/10 hover:bg-tint/5 active:scale-[0.99] ${
                             isCategoryBreakdownExpanded ? 'mb-4' : ''
                           }`}
                         >
                           <div className="min-w-0">
-                            <h3 className="truncate text-lg font-black text-white">依類別彙整</h3>
+                            <h3 className="truncate text-lg font-black text-heading">依類別彙整</h3>
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
-                            <div className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-black text-gray-400">
+                            <div className="rounded-full border border-edge/10 bg-tint/5 px-3 py-1.5 text-[10px] font-black text-caption">
                               {categoryCount} 類別
                             </div>
                             <ChevronDown
                               size={18}
                               strokeWidth={2.5}
-                              className={`text-gray-400 transition-transform ${isCategoryBreakdownExpanded ? 'rotate-180' : ''}`}
+                              className={`text-caption transition-transform ${isCategoryBreakdownExpanded ? 'rotate-180' : ''}`}
                             />
                           </div>
                         </button>
@@ -1264,27 +1264,27 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
                     )}
 
                     {merchantCount > 0 && (
-                      <div className="mt-5 border-t border-white/8 pt-5">
+                      <div className="mt-5 border-t border-edge/8 pt-5">
                         <button
                           type="button"
                           onClick={() => toggleMerchantBreakdownExpanded(currency)}
                           aria-expanded={isMerchantBreakdownExpanded}
                           aria-controls={merchantBreakdownContentId}
-                          className={`flex w-full items-end justify-between gap-3 rounded-2xl border border-transparent px-1 py-1 text-left transition-all hover:border-white/10 hover:bg-white/5 active:scale-[0.99] ${
+                          className={`flex w-full items-end justify-between gap-3 rounded-2xl border border-transparent px-1 py-1 text-left transition-all hover:border-edge/10 hover:bg-tint/5 active:scale-[0.99] ${
                             isMerchantBreakdownExpanded ? 'mb-4' : ''
                           }`}
                         >
                           <div className="min-w-0">
-                            <h3 className="truncate text-lg font-black text-white">依商家彙整</h3>
+                            <h3 className="truncate text-lg font-black text-heading">依商家彙整</h3>
                           </div>
                           <div className="flex shrink-0 items-center gap-2">
-                            <div className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[10px] font-black text-gray-400">
+                            <div className="rounded-full border border-edge/10 bg-tint/5 px-3 py-1.5 text-[10px] font-black text-caption">
                               {merchantCount} 商家
                             </div>
                             <ChevronDown
                               size={18}
                               strokeWidth={2.5}
-                              className={`text-gray-400 transition-transform ${isMerchantBreakdownExpanded ? 'rotate-180' : ''}`}
+                              className={`text-caption transition-transform ${isMerchantBreakdownExpanded ? 'rotate-180' : ''}`}
                             />
                           </div>
                         </button>
@@ -1309,15 +1309,15 @@ const MonthlyStatsPage: React.FC<MonthlyStatsPageProps> = ({
             </div>
           ) : (
             <div className="flex min-h-full flex-col items-center justify-center px-8 text-center">
-              <div className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-[10px] font-black uppercase tracking-[0.35em] text-gray-500">
+              <div className="rounded-full border border-edge/10 bg-tint/5 px-4 py-2 text-[10px] font-black uppercase tracking-[0.35em] text-hint">
                 {periodLabel}
               </div>
-              <p className="mt-6 text-lg font-bold text-gray-300">
+              <p className="mt-6 text-lg font-bold text-label">
                 {hasActiveFilters
                   ? `目前篩選在${periodScopeLabel}沒有資料`
                   : `${periodScopeLabel}還沒有任何紀錄`}
               </p>
-              <p className="mt-3 text-sm text-gray-500">
+              <p className="mt-3 text-sm text-hint">
                 目前摘要顯示為 {formatCurrencyAmount(0, defaultCurrency, { withSpace: true })}。
               </p>
             </div>

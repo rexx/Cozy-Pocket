@@ -71,9 +71,9 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Payment Method Display</p>
-            <p className="text-sm text-slate-300">控制交易列表中的支付方式要顯示為圖示或文字。</p>
+            <p className="text-sm text-detail">控制交易列表中的支付方式要顯示為圖示或文字。</p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-[#0f1321] p-1 sm:w-auto sm:min-w-[11rem]">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-edge/10 bg-inset p-1 sm:w-auto sm:min-w-[11rem]">
             {PAYMENT_METHOD_DISPLAY_OPTIONS.map((option) => {
               const OptionIcon = option.Icon;
               const isActive = paymentMethodDisplayMode === option.value;
@@ -85,8 +85,8 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
-                      ? 'bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                      : 'text-meta hover:text-heading'
                   }`}
                 >
                   <OptionIcon size={15} strokeWidth={2.4} />
@@ -102,9 +102,9 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Home Navigation Buttons</p>
-            <p className="text-sm text-slate-300">控制首頁月曆與交易列表的左右切換按鈕是否顯示；隱藏後仍可左右滑動切換。</p>
+            <p className="text-sm text-detail">控制首頁月曆與交易列表的左右切換按鈕是否顯示；隱藏後仍可左右滑動切換。</p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-[#0f1321] p-1 sm:w-auto sm:min-w-[11rem]">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-edge/10 bg-inset p-1 sm:w-auto sm:min-w-[11rem]">
             {SHOW_HIDE_OPTIONS.map((option) => {
               const OptionIcon = option.Icon;
               const isActive = homeNavArrowsVisible === option.value;
@@ -116,8 +116,8 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
-                      ? 'bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                      : 'text-meta hover:text-heading'
                   }`}
                 >
                   <OptionIcon size={15} strokeWidth={2.4} />
@@ -133,9 +133,9 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Error Banner (Debug)</p>
-            <p className="text-sm text-slate-300">控制畫面最上方的錯誤訊息紅色區塊是否顯示；預設關閉，debug 時可開啟觀看捕捉到的錯誤。</p>
+            <p className="text-sm text-detail">控制畫面最上方的錯誤訊息紅色區塊是否顯示；預設關閉，debug 時可開啟觀看捕捉到的錯誤。</p>
           </div>
-          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-white/10 bg-[#0f1321] p-1 sm:w-auto sm:min-w-[11rem]">
+          <div className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-edge/10 bg-inset p-1 sm:w-auto sm:min-w-[11rem]">
             {SHOW_HIDE_OPTIONS.map((option) => {
               const OptionIcon = option.Icon;
               const isActive = errorBannerVisible === option.value;
@@ -147,8 +147,8 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   aria-pressed={isActive}
                   className={`inline-flex h-10 items-center justify-center gap-2 rounded-[0.9rem] px-3 text-sm font-black transition-all ${
                     isActive
-                      ? 'bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                      : 'text-meta hover:text-heading'
                   }`}
                 >
                   <OptionIcon size={15} strokeWidth={2.4} />
@@ -165,7 +165,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <p className={sectionLabelClassName}>Currency Options</p>
-              <p className="text-sm text-slate-300">新增交易時預設帶入的幣別，並控制交易表單可循環切換的幣別。</p>
+              <p className="text-sm text-detail">新增交易時預設帶入的幣別，並控制交易表單可循環切換的幣別。</p>
             </div>
             <select
               value={defaultCurrency}
@@ -188,8 +188,8 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
                   key={currency}
                   className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-sm font-bold transition-colors ${
                     checked
-                      ? 'border-cyan-400/25 bg-cyan-500/12 text-white'
-                      : 'border-white/10 bg-[#0f1321] text-slate-400'
+                      ? 'border-cyan-400/25 bg-cyan-500/12 text-heading'
+                      : 'border-edge/10 bg-inset text-meta'
                   }`}
                 >
                   <input
@@ -203,7 +203,7 @@ const PreferencesSection: React.FC<PreferencesSectionProps> = ({
               );
             })}
           </div>
-          <p className="text-xs text-slate-500">至少要保留一個幣別；未勾選的幣別不會出現在新增交易的循環切換中。</p>
+          <p className="text-xs text-note">至少要保留一個幣別；未勾選的幣別不會出現在新增交易的循環切換中。</p>
         </div>
       </div>
     </SettingsSection>

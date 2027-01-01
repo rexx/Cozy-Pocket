@@ -40,7 +40,7 @@ export default function ManagementSearch({ label, query, onChange, disabled, chi
             focusOnOpen.current = true;
             onChange('');
           }}
-          className="-mt-4 -mb-3 flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
+          className="-mt-4 -mb-3 flex size-11 shrink-0 items-center justify-center rounded-full text-link hover:bg-tint/10 disabled:opacity-40"
         >
           {expanded ? <ChevronUp size={19} /> : <Search size={19} />}
         </button>
@@ -59,7 +59,7 @@ export default function ManagementSearch({ label, query, onChange, disabled, chi
             onKeyDown={event => {
               if (event.key === 'Escape' && !event.nativeEvent.isComposing) close();
             }}
-            className="w-full rounded-2xl border border-white/10 bg-[#0f1321] py-3 pl-3 pr-12 text-base text-white outline-none focus:border-cyan-400/60"
+            className="w-full rounded-2xl border border-edge/10 bg-inset py-3 pl-3 pr-12 text-base text-heading outline-none focus:border-cyan-400/60"
           />
           {query && (
             <button
@@ -67,7 +67,7 @@ export default function ManagementSearch({ label, query, onChange, disabled, chi
               aria-label={`清除${label}搜尋`}
               disabled={disabled}
               onClick={() => { onChange(''); input.current?.focus(); }}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-300"
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-detail"
             >
               <X size={16} />
             </button>
