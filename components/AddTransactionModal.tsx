@@ -907,7 +907,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   // derived from that row, even when reopening a report after a later edit.
   const choices = (
     label: string, value: (tx: Transaction) => string | undefined,
-    selected: (tx: Transaction) => boolean, apply: (tx: Transaction) => void,
+    apply: (tx: Transaction) => void,
     available: (tx: Transaction) => boolean = () => true,
   ) => {
     if (!history || !editingTransaction) return null;
@@ -922,17 +922,16 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           const tx = side === 'Before' ? before : after;
           const text = singleLine(value(tx) || '未填');
           if (!available(tx)) return <HistoryValue key={side}>{side} {text}（選項未啟用或已失效）</HistoryValue>;
-          const active = selected(tx);
           return (
             <HistoryValue key={side}>
-              <button type="button" onClick={() => apply(tx)} disabled={active}
-                aria-label={`套用 ${side} 的${label}`} aria-pressed={active}
+              <button type="button" onClick={() => apply(tx)}
+                aria-label={`套用 ${side} 的${label}`}
                 aria-description={value(tx) || '未填，清除此欄'}
                 onPointerDown={label === 'Tag' ? e => e.preventDefault() : undefined}
                 onMouseDown={label === 'Tag' ? e => e.preventDefault() : undefined}
-                className="min-h-11 text-left text-amber-200 disabled:text-slate-300 whitespace-pre">
+                className="min-h-11 text-left text-amber-200 whitespace-pre">
                 <span className="block rounded-xl border border-amber-400/20 bg-amber-400/10 px-2 py-1">
-                  <b>{active && '✓ '}{side}</b> {text}
+                  <b>{side}</b> {text}
                 </span>
               </button>
             </HistoryValue>
@@ -1161,7 +1160,6 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         </div>
 
         {choices('收支與類別', categoryPath,
-          tx => activeTab === tx.type && categoryId === tx.categoryId && subCategoryId === tx.subCategoryId,
           tx => {
             setActiveTab(tx.type);
             setCategoryId(tx.categoryId);
@@ -1177,7 +1175,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               <PaymentIcon size={16} className="text-gray-500" />
               <span className="text-white truncate ml-2 text-right flex-1 text-sm font-bold">{paymentMethod}</span>
             </button>
-            {choices('付款方式', tx => tx.paymentMethod, tx => paymentMethod === tx.paymentMethod,
+            {choices('付款方式', tx => tx.paymentMethod,
               tx => setPaymentMethod(tx.paymentMethod), tx => PAYMENT_METHODS.includes(tx.paymentMethod as PaymentMethod))}
           </div>
           <div className="min-w-0">
@@ -1202,9 +1200,9 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className={`flex-1 min-w-0 w-0 bg-transparent text-right text-2xl font-black leading-none focus:outline-none placeholder-gray-600 ${activeTab === '收入' ? 'text-rose-400' : 'text-emerald-400'}`}
               />
             </div>
-            {choices('幣別', tx => tx.currency, tx => currency === tx.currency,
+            {choices('幣別', tx => tx.currency,
               tx => setCurrency(tx.currency), tx => availableCurrencies.includes(tx.currency))}
-            {choices('金額', amountText, tx => amount === amountText(tx), tx => {
+            {choices('金額', amountText, tx => {
               setAmount(amountText(tx));
               setValidationErrors(prev => ({ ...prev, amount: undefined }));
             })}
@@ -1226,7 +1224,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="bg-transparent text-white text-right focus:outline-none w-full font-bold placeholder-gray-700 text-sm ml-2"
               />
             </div>
-            {choices('商家', tx => tx.merchant, tx => merchant === (tx.merchant ?? ''),
+            {choices('商家', tx => tx.merchant,
               tx => setMerchant(tx.merchant ?? ''))}
             <SuggestionChips
               items={merchantSuggestions}
@@ -1250,7 +1248,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
                 className="w-full bg-transparent text-right text-sm font-bold focus:outline-none placeholder-gray-600 text-white ml-2"
               />
             </div>
-            {choices('名稱', tx => tx.name, tx => name === (tx.name ?? ''),
+            {choices('名稱', tx => tx.name,
               tx => setName(tx.name ?? ''))}
             <SuggestionChips
               items={nameSuggestions}
@@ -1273,7 +1271,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
         </div>
 
-        {choices('日期時間', tx => precise(tx.timestamp), tx => exactTime === tx.timestamp, tx => {
+        {choices('日期時間', tx => precise(tx.timestamp), tx => {
           setExactTime(tx.timestamp);
           setCurrentDateStr(format(toEpochMillis(tx.timestamp), 'yyyy-MM-dd'));
           setCurrentTime(format(toEpochMillis(tx.timestamp), 'HH:mm'));
@@ -1302,7 +1300,6 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             />
           </div>
           {choices('Tag', tx => tx.tags,
-            tx => (rawTags ?? '') === (tx.tags ?? '') && !tagInput && tagList.join(' ') === tagText(tx.tags),
             tx => {
               setRawTags(tx.tags);
               setTagList(tx.tags?.split(/\s+/).filter(Boolean) ?? []);
@@ -1333,7 +1330,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           />
         </div>
 
-        {choices('備註', tx => tx.note, tx => note === (tx.note ?? ''),
+        {choices('備註', tx => tx.note,
           tx => setNote(tx.note ?? ''))}
 
         {isEditing && (

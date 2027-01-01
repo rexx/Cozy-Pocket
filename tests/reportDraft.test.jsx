@@ -192,3 +192,20 @@ test('single-line previews distinguish line breaks and apply raw notes', async (
   await save();
   expect(update.mock.calls[0][0].note).toBe(note);
 });
+
+test('Before and After remain ordinary repeatable actions even when the draft matches', async () => {
+  await open(old);
+  const before = button('商家');
+  const after = document.querySelector('[aria-label="套用 After 的商家"]');
+  for (const [action, value] of [[after, live.merchant], [before, old.merchant], [before, old.merchant], [after, live.merchant]]) {
+    await click(action);
+    expect(document.querySelector('[placeholder=商家]').value).toBe(value);
+    for (const chip of [before, after]) {
+      expect(chip.disabled).toBe(false);
+      expect(chip.hasAttribute('aria-pressed')).toBe(false);
+      expect(chip.textContent).not.toContain('✓');
+    }
+    expect(before.className).toBe(after.className);
+  }
+  expect(update).not.toHaveBeenCalled();
+});
