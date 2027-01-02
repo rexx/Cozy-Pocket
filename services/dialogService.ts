@@ -13,27 +13,27 @@ interface ConfirmActionOptions {
 }
 
 const baseDialogOptions = {
-  background: '#1f2235',
-  color: '#e2e8f0',
+  background: 'var(--color-dialog)',
+  color: 'var(--body-text)',
   reverseButtons: true,
   focusCancel: true,
   buttonsStyling: false,
   scrollbarPadding: false,
   customClass: {
-    popup: 'rounded-[28px] border border-white/10 bg-[#1f2235] px-2 pb-2 pt-3 shadow-2xl',
-    title: 'px-4 pt-3 text-left text-xl font-black text-white',
-    htmlContainer: 'px-4 pb-1 text-left text-sm font-medium leading-relaxed text-slate-300',
+    popup: 'rounded-[28px] border border-edge/10 bg-dialog px-2 pb-2 pt-3 shadow-2xl',
+    title: 'px-4 pt-3 text-left text-xl font-black text-heading',
+    htmlContainer: 'px-4 pb-1 text-left text-sm font-medium leading-relaxed text-detail',
     actions: 'mt-1 flex w-full gap-3 px-4 pb-4',
   },
 };
 
 const getConfirmButtonClassName = (tone: ConfirmActionOptions['tone']) => (
   tone === 'danger'
-    ? 'inline-flex min-w-[112px] items-center justify-center rounded-2xl bg-red-500 px-4 py-3 text-sm font-black text-white transition-all hover:bg-red-400 focus:outline-none'
+    ? 'inline-flex min-w-[112px] items-center justify-center rounded-2xl bg-red-500 light:bg-red-700 px-4 py-3 text-sm font-black text-white transition-all hover:bg-red-400 light:hover:bg-red-800 focus:outline-none'
     : 'inline-flex min-w-[112px] items-center justify-center rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-black text-slate-950 transition-all hover:bg-cyan-400 focus:outline-none'
 );
 
-const cancelButtonClassName = 'inline-flex min-w-[112px] items-center justify-center rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-black text-slate-200 transition-all hover:bg-white/10 focus:outline-none';
+const cancelButtonClassName = 'inline-flex min-w-[112px] items-center justify-center rounded-2xl border border-edge/10 bg-tint/5 px-4 py-3 text-sm font-black text-body transition-all hover:bg-tint/10 focus:outline-none';
 
 export const confirmAction = async ({
   title,

@@ -113,7 +113,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   const monthlyTotals = useMemo(() => buckets.map((bucket) => bucket.total), [buckets]);
 
   const isIncome = trendType === '收入';
-  const accentTextClassName = isIncome ? 'text-rose-300' : 'text-emerald-300';
+  const accentTextClassName = isIncome ? 'text-rose-300 light:text-negative' : 'text-emerald-300 light:text-positive';
   const hasAnyData = orderedCategoryIds.length > 0;
   const hasVisibleData = monthlyTotals.some((total) => total > 0);
 
@@ -188,13 +188,13 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
       label: '月均',
       value: formatCompactAmount(Math.round(averageTotal)),
       caption: `${monthCount} 個月`,
-      valueClassName: 'text-gray-200',
+      valueClassName: 'text-value',
     },
     {
       label: '最高月',
       value: peakBucket ? formatCompactAmount(monthlyTotals[peakIndex]) : '—',
       caption: peakBucket ? `${peakBucket.month + 1} 月` : '沒有資料',
-      valueClassName: 'text-gray-200',
+      valueClassName: 'text-value',
     },
     {
       label: '較上月',
@@ -203,8 +203,8 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
         : `${monthOverMonth > 0 ? '+' : ''}${monthOverMonth.toFixed(0)}%`,
       caption: previousBucket ? `對比 ${previousBucket.month + 1} 月` : '沒有前一月',
       valueClassName: monthOverMonth === null
-        ? 'text-gray-500'
-        : monthOverMonth > 0 ? 'text-rose-300' : 'text-emerald-300',
+        ? 'text-hint'
+        : monthOverMonth > 0 ? 'text-rose-300 light:text-negative' : 'text-emerald-300 light:text-positive',
     },
   ];
 
@@ -214,12 +214,12 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
 
   return (
     <div>
-      <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-[#1f2334]/80 p-1">
+      <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-track/80 p-1">
         {(['支出', '收入'] as TransactionType[]).map((option) => {
           const isActive = trendType === option;
           const activeClassName = option === '收入'
-            ? 'bg-rose-500/15 text-rose-300'
-            : 'bg-emerald-500/15 text-emerald-300';
+            ? 'bg-rose-500/15 text-rose-300 light:text-negative'
+            : 'bg-emerald-500/15 text-emerald-300 light:text-positive';
 
           return (
             <button
@@ -228,7 +228,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
               onClick={() => setTrendType(option)}
               aria-pressed={isActive}
               className={`rounded-[0.9rem] px-3 py-2 text-sm font-black transition-all ${
-                isActive ? activeClassName : 'text-gray-400 hover:text-white'
+                isActive ? activeClassName : 'text-caption hover:text-heading'
               }`}
             >
               {option}
@@ -255,7 +255,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                   y1={y}
                   x2={VIEW_WIDTH - PAD_RIGHT}
                   y2={y}
-                  stroke="rgba(255,255,255,0.06)"
+                  stroke="var(--chart-grid)"
                   strokeWidth={1}
                 />
                 <text
@@ -284,7 +284,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                 width={Math.max(1, columnWidth - 2)}
                 height={PLOT_HEIGHT}
                 rx={4}
-                fill={isFocused ? 'rgba(255,255,255,0.05)' : 'transparent'}
+                fill={isFocused ? 'var(--chart-focus)' : 'transparent'}
               />
             );
           })}
@@ -325,7 +325,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
             y1={yForValue(averageTotal)}
             x2={VIEW_WIDTH - PAD_RIGHT}
             y2={yForValue(averageTotal)}
-            stroke="rgba(255,255,255,0.28)"
+            stroke="var(--chart-axis)"
             strokeWidth={1}
             strokeDasharray="3 3"
           />
@@ -343,7 +343,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                 x={labelX}
                 y={VIEW_HEIGHT - 7}
                 textAnchor="middle"
-                fill={isFocused ? '#a5f3fc' : isJanuary ? '#94a3b8' : '#64748b'}
+                fill={isFocused ? 'var(--chart-selected)' : isJanuary ? 'var(--chart-year)' : 'var(--chart-label)'}
                 fontSize={8.5}
                 fontWeight={800}
               >
@@ -368,7 +368,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
           ))}
         </svg>
       ) : (
-        <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.025] px-4 py-8 text-center text-xs font-bold text-gray-500">
+        <div className="rounded-2xl border border-dashed border-edge/10 bg-tint/[0.025] px-4 py-8 text-center text-xs font-bold text-hint">
           {hasAnyData
             ? `近 ${monthCount} 個月的${trendType}金額都是 0`
             : `近 ${monthCount} 個月沒有${trendType}紀錄`}
@@ -376,9 +376,9 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
       )}
 
       {hasVisibleData && focusBucket && (
-        <div className="mt-3 rounded-[1.2rem] border border-white/8 bg-[#1b1f31]/85 px-4 py-3">
+        <div className="mt-3 rounded-[1.2rem] border border-edge/8 bg-row/85 px-4 py-3">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-xs font-black text-gray-300">
+            <span className="text-xs font-black text-label">
               {`${focusBucket.year} 年 ${focusBucket.month + 1} 月`}
             </span>
             <span className={`text-xl font-black tracking-tight ${accentTextClassName}`}>
@@ -388,7 +388,7 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
 
           {readoutRows.length > 0 ? (
             <>
-              <div className="mt-3 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.15em] text-gray-600">
+              <div className="mt-3 flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.15em] text-subtle">
                 <span className="h-2 w-2 shrink-0" />
                 <span className="min-w-0 flex-1" />
                 <span className="w-14 shrink-0 text-right">單月</span>
@@ -399,31 +399,31 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                   const isEmptyMonth = row.monthTotal <= 0;
 
                   return (
-                    <li key={row.categoryId} className="flex items-center gap-2 text-[11px] font-bold text-gray-400">
+                    <li key={row.categoryId} className="flex items-center gap-2 text-[11px] font-bold text-caption">
                       <span
                         className={`h-2 w-2 shrink-0 rounded-[3px] ${isEmptyMonth ? 'opacity-40' : ''}`}
                         style={{ backgroundColor: getCategoryColor(row.categoryId) }}
                       />
-                      <span className={`min-w-0 flex-1 truncate ${isEmptyMonth ? 'text-gray-600' : ''}`}>
+                      <span className={`min-w-0 flex-1 truncate ${isEmptyMonth ? 'text-subtle' : ''}`}>
                         {getCategoryName(row.categoryId)}
                       </span>
-                      <span className={`w-14 shrink-0 text-right tabular-nums ${isEmptyMonth ? 'text-gray-600' : 'text-gray-300'}`}>
+                      <span className={`w-14 shrink-0 text-right tabular-nums ${isEmptyMonth ? 'text-subtle' : 'text-label'}`}>
                         {formatColumnAmount(row.monthTotal)}
                       </span>
-                      <span className="w-14 shrink-0 text-right tabular-nums text-gray-500">
+                      <span className="w-14 shrink-0 text-right tabular-nums text-hint">
                         {formatColumnAmount(categoryTotals.get(row.categoryId) || 0)}
                       </span>
                     </li>
                   );
                 })}
                 {readoutRestRows.length > 0 && (
-                  <li className="flex items-center gap-2 text-[11px] font-bold text-gray-400">
-                    <span className="h-2 w-2 shrink-0 rounded-[3px] bg-white/15" />
+                  <li className="flex items-center gap-2 text-[11px] font-bold text-caption">
+                    <span className="h-2 w-2 shrink-0 rounded-[3px] bg-tint/15" />
                     <span className="min-w-0 flex-1 truncate">{`其他 ${readoutRestRows.length} 個類別`}</span>
-                    <span className="w-14 shrink-0 text-right tabular-nums text-gray-300">
+                    <span className="w-14 shrink-0 text-right tabular-nums text-label">
                       {formatColumnAmount(readoutRestMonthTotal)}
                     </span>
-                    <span className="w-14 shrink-0 text-right tabular-nums text-gray-500">
+                    <span className="w-14 shrink-0 text-right tabular-nums text-hint">
                       {formatColumnAmount(readoutRestWindowTotal)}
                     </span>
                   </li>
@@ -431,19 +431,19 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
               </ul>
             </>
           ) : (
-            <p className="mt-2 text-[11px] font-bold text-gray-500">這個月沒有符合條件的紀錄</p>
+            <p className="mt-2 text-[11px] font-bold text-hint">這個月沒有符合條件的紀錄</p>
           )}
 
           <div className="mt-2.5 flex items-center justify-between gap-3">
-            <p className="min-w-0 text-[10px] font-bold text-gray-600">點長條可切換到其他月份</p>
+            <p className="min-w-0 text-[10px] font-bold text-subtle">點長條可切換到其他月份</p>
             <button
               type="button"
               onClick={() => setShowAllCategories((prev) => (!prev))}
               aria-pressed={showAllCategories}
               className={`${readoutToggleClassName} ${
                 showAllCategories
-                  ? 'border-white/20 bg-white/10 text-gray-100'
-                  : 'border-white/10 bg-white/5 text-gray-300 hover:text-white'
+                  ? 'border-edge/20 bg-tint/10 text-title'
+                  : 'border-edge/10 bg-tint/5 text-label hover:text-heading'
               }`}
             >
               顯示所有類別
@@ -455,12 +455,12 @@ const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
       {hasVisibleData && (
       <div className="mt-3 grid grid-cols-3 gap-2">
         {summaryTiles.map((tile) => (
-          <div key={tile.label} className="rounded-2xl border border-white/8 bg-white/[0.03] px-3 py-2.5">
-            <p className="text-[9px] font-black uppercase tracking-[0.2em] text-gray-500">{tile.label}</p>
+          <div key={tile.label} className="rounded-2xl border border-edge/8 bg-tint/[0.03] px-3 py-2.5">
+            <p className="text-[9px] font-black uppercase tracking-[0.2em] text-hint">{tile.label}</p>
             <p className={`mt-1 truncate text-sm font-black tracking-tight ${tile.valueClassName}`}>
               {tile.value}
             </p>
-            <p className="mt-0.5 truncate text-[10px] font-bold text-gray-600">{tile.caption}</p>
+            <p className="mt-0.5 truncate text-[10px] font-bold text-subtle">{tile.caption}</p>
           </div>
         ))}
       </div>

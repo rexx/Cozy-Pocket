@@ -1,7 +1,110 @@
 @import "tailwindcss";
 
+@custom-variant light (@media (prefers-color-scheme: light));
+
+@theme {
+  --color-canvas: #1a1c2c;
+  --color-panel: #24273c;
+  --color-field: #252538;
+  --color-inset: #0f1321;
+  --color-dialog: #1f2235;
+  --color-toolbar: #1e1e2d;
+  --color-counter: #1c1f30;
+  --color-row: #1b1f31;
+  --color-track: #1f2334;
+  --color-pressed: #2a2a3e;
+  --color-raised: #2a2d44;
+  --color-sheet: #171a29;
+  --color-report: #131726;
+  --color-comparison: #101320;
+  --color-body: var(--color-slate-200);
+  --color-caption: var(--color-gray-400);
+  --color-caution: var(--color-amber-200);
+  --color-detail: var(--color-slate-300);
+  --color-error: var(--color-rose-200);
+  --color-faint: var(--color-gray-700);
+  --color-heading: var(--color-white);
+  --color-hint: var(--color-gray-500);
+  --color-label: var(--color-gray-300);
+  --color-link: var(--color-cyan-200);
+  --color-meta: var(--color-slate-400);
+  --color-note: var(--color-slate-500);
+  --color-strong: var(--color-slate-100);
+  --color-subtle: var(--color-gray-600);
+  --color-success: var(--color-emerald-200);
+  --color-title: var(--color-gray-100);
+  --color-value: var(--color-gray-200);
+  --color-edge: white;
+  --color-tint: white;
+  --color-ink: #142038;
+  --color-secondary: #334155;
+  --color-muted: #475569;
+  --color-action: #075e75;
+  --color-positive: #006044;
+  --color-negative: #9f1239;
+  --color-warning: #78350f;
+  --color-danger: #991b1b;
+}
+
 :root {
-  --bg-color: #1a1c2c;
+  --page-gradient: linear-gradient(180deg, #1f2235 0%, #171a29 48%, #121520 100%);
+  --summary-gradient: linear-gradient(180deg, rgba(36,39,60,0.95), rgba(20,24,39,0.95));
+  --body-text: #e2e8f0;
+  --ai-outline: rgb(255 255 255 / 0.08);
+  --chart-grid: rgba(255,255,255,0.06);
+  --chart-focus: rgba(255,255,255,0.05);
+  --chart-axis: rgba(255,255,255,0.28);
+  --chart-label: #64748b;
+  --chart-year: #94a3b8;
+  --chart-selected: #a5f3fc;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-canvas: #f2f5fa;
+    --color-panel: #fff;
+    --color-field: #fff;
+    --color-inset: #fff;
+    --color-dialog: #fff;
+    --color-toolbar: #e8edf5;
+    --color-counter: #e8edf5;
+    --color-row: #fff;
+    --color-track: #e2e8f0;
+    --color-pressed: #dbe5ef;
+    --color-raised: #e2edf7;
+    --color-sheet: #fff;
+    --color-report: #e8edf5;
+    --color-comparison: #fff;
+    --color-body: var(--color-ink);
+    --color-caption: var(--color-muted);
+    --color-caution: var(--color-warning);
+    --color-detail: var(--color-secondary);
+    --color-error: var(--color-negative);
+    --color-faint: var(--color-muted);
+    --color-heading: var(--color-ink);
+    --color-hint: var(--color-muted);
+    --color-label: var(--color-secondary);
+    --color-link: var(--color-action);
+    --color-meta: var(--color-muted);
+    --color-note: var(--color-muted);
+    --color-strong: var(--color-ink);
+    --color-subtle: var(--color-muted);
+    --color-success: var(--color-positive);
+    --color-title: var(--color-ink);
+    --color-value: var(--color-ink);
+    --color-edge: #142038;
+    --color-tint: #314e73;
+    --body-text: var(--color-ink);
+    --page-gradient: linear-gradient(180deg, #fff, var(--color-canvas));
+    --summary-gradient: linear-gradient(180deg, #fff, #f8fafc);
+    --ai-outline: #64748b;
+    --chart-grid: #d1dae6;
+    --chart-focus: #dceef6;
+    --chart-axis: #64748b;
+    --chart-label: var(--color-muted);
+    --chart-year: var(--color-ink);
+    --chart-selected: var(--color-action);
+  }
 }
 
 html,
@@ -9,14 +112,14 @@ body {
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background-color: var(--bg-color);
+  background-color: var(--color-canvas);
 }
 
 body {
   position: fixed;
   inset: 0;
   font-family: "Avenir Next", "Segoe UI", sans-serif;
-  color: #e2e8f0;
+  color: var(--body-text);
   margin: 0;
   padding: 0;
   touch-action: manipulation;
@@ -81,7 +184,7 @@ textarea {
 }
 
 .ai-input-svg-border-base {
-  stroke: rgb(255 255 255 / 0.08);
+  stroke: var(--ai-outline);
   stroke-width: 1;
 }
 
@@ -206,11 +309,16 @@ textarea {
 }
 
 /* Extend only the paint into the calendar's side padding and 12px gap. */
-.channel-header[data-calendar] {
+.calendar-header {
+  position: relative;
+  --header-bg: #1a1c2c;
+}
+
+:is(.channel-header[data-calendar], .calendar-header) {
   isolation: isolate;
 }
 
-.channel-header[data-calendar]::before {
+:is(.channel-header[data-calendar], .calendar-header)::before {
   content: "";
   position: absolute;
   inset: 0 -1rem -0.75rem;

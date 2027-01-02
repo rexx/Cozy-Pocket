@@ -19,7 +19,7 @@ export default class LazyPanel extends React.Component<LazyPanelProps, { failed:
   render() {
     const { children, overlay, showBack = true, onClose } = this.props;
     const fallback = (
-      <div className={`flex flex-col bg-[#1a1c2c] text-sm font-bold text-slate-200 ${overlay
+      <div className={`flex flex-col bg-canvas text-sm font-bold text-body ${overlay
         ? 'fixed inset-0 z-50'
         : 'flex-1'}`}>
         {showBack && (
@@ -34,7 +34,7 @@ export default class LazyPanel extends React.Component<LazyPanelProps, { failed:
             <p role="alert">無法載入畫面，請確認連線後重新整理。</p>
           ) : (
             <div role="status">
-              <LoaderCircle size={96} strokeWidth={1} className="text-cyan-400 motion-safe:animate-spin" aria-hidden="true" />
+              <LoaderCircle size={96} strokeWidth={1} className="text-cyan-400 light:text-action motion-safe:animate-spin" aria-hidden="true" />
               <span className="sr-only">載入中…</span>
             </div>
           )}

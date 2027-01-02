@@ -80,20 +80,20 @@ const PullYearDialog: React.FC<PullYearDialogProps> = ({
 
       {isOpen && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/75 px-4">
-          <div className="w-full max-w-md rounded-[28px] border border-white/10 bg-[#171a29] p-6 shadow-2xl">
-            <h2 className="text-lg font-black text-white">年度雲端同步</h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <div className="w-full max-w-md rounded-[28px] border border-edge/10 bg-sheet p-6 shadow-2xl">
+            <h2 className="text-lg font-black text-heading">年度雲端同步</h2>
+            <p className="mt-3 text-sm leading-relaxed text-detail">
               一次只處理單一年份。系統會先讀取該年份雲端資料，再依 version 與 updatedAt 自動判斷要更新本機或回推雲端，並留下完整同步報告。
             </p>
 
             <div className="mt-5 space-y-3">
-              <label className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">
+              <label className="text-[11px] font-black uppercase tracking-[0.18em] text-note">
                 選擇年份
               </label>
               <select
                 value={selectedPullYear}
                 onChange={(e) => setSelectedPullYear(e.target.value)}
-                className="w-full rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white outline-none"
+                className="w-full rounded-2xl border border-edge/10 bg-inset px-3 py-3 text-sm font-bold text-heading outline-none"
               >
                 {pullYearOptions.map((year) => (
                   <option key={year} value={year}>
@@ -107,7 +107,7 @@ const PullYearDialog: React.FC<PullYearDialogProps> = ({
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-black text-slate-100"
+                className="rounded-2xl border border-edge/10 bg-tint/5 px-4 py-3 text-sm font-black text-strong"
               >
                 取消
               </button>
@@ -115,7 +115,7 @@ const PullYearDialog: React.FC<PullYearDialogProps> = ({
                 type="button"
                 onClick={() => void handlePullFromCloud()}
                 disabled={isPullSubmitting || !selectedPullYear}
-                className="rounded-2xl border border-cyan-400/25 bg-cyan-500/15 px-4 py-3 text-sm font-black text-cyan-200 disabled:opacity-40"
+                className="rounded-2xl border border-cyan-400/25 bg-cyan-500/15 px-4 py-3 text-sm font-black text-link disabled:opacity-40"
               >
                 {isPullSubmitting ? '處理中...' : '開始同步'}
               </button>

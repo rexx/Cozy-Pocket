@@ -4,7 +4,7 @@ import { channel, staging } from '../channel';
 type HeaderBarProps = PropsWithChildren<{ className: string; calendar?: boolean }>;
 
 export default function HeaderBar({ className, calendar, children }: HeaderBarProps) {
-  if (!channel) return <div className={className}>{children}</div>;
+  if (!channel) return <div className={calendar ? `${className} calendar-header` : className}>{children}</div>;
 
   return (
     <div

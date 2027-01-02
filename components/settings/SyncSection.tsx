@@ -89,7 +89,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
         <div className="space-y-4">
           {preview && <p>PR 預覽僅使用本機 mock，不連線至試算表。</p>}
           {staging && (
-            <div className="space-y-3 rounded-xl bg-amber-500/15 p-3 font-bold text-amber-200">
+            <div className="space-y-3 rounded-xl bg-amber-500/15 p-3 font-bold text-caution">
               <p>目前使用：{testSheetEnabled ? "測試 Sheet" : "本機 mock"}</p>
               <p>僅限測試 Sheet，禁止使用正式網址、權杖或真實資料。系統無法辨識試算表用途。</p>
               <p>預設為本機 mock。儲存後立即同步，設定會保留。取消勾選再儲存可清除連線並切回 mock。</p>
@@ -118,7 +118,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
             />
           </div>
           {!staging && !syncToken.trim() && syncApiUrl.trim() && (
-            <p className="text-xs text-amber-200">更換網址會清除原 Token。請重新輸入 Token，否則儲存後將停用同步。</p>
+            <p className="text-xs text-caution">更換網址會清除原 Token。請重新輸入 Token，否則儲存後將停用同步。</p>
           )}
           </>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -146,7 +146,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
         </div>
       </div>
       {isOffline && (
-        <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs font-bold text-amber-200">
+        <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs font-bold text-caution">
           目前離線，可先記帳；同步會在恢復連線後再執行。
         </div>
       )}

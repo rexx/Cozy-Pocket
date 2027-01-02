@@ -71,7 +71,7 @@ const HomePage: React.FC<HomePageProps> = ({
       lines.push({
         key: 'income',
         text: `+${formatStatAmount(stats.income, currency)}`,
-        className: 'text-rose-400/80 font-bold text-[11px] tabular-nums truncate',
+        className: 'text-rose-400/80 light:text-negative font-bold text-[11px] tabular-nums truncate',
       });
     }
 
@@ -79,7 +79,7 @@ const HomePage: React.FC<HomePageProps> = ({
       lines.push({
         key: 'expense',
         text: `-${formatStatAmount(stats.expense, currency)}`,
-        className: 'text-emerald-400/80 font-bold text-[11px] tabular-nums truncate',
+        className: 'text-emerald-400/80 light:text-positive font-bold text-[11px] tabular-nums truncate',
       });
     }
 
@@ -93,7 +93,7 @@ const HomePage: React.FC<HomePageProps> = ({
       lines.push({
         key: 'income',
         text: `+${formatStatAmount(stats.income, currency)}`,
-        className: 'text-rose-400 font-black text-[11px] tabular-nums tracking-tighter leading-none truncate',
+        className: 'text-rose-400 light:text-negative font-black text-[11px] tabular-nums tracking-tighter leading-none truncate',
       });
     }
 
@@ -101,7 +101,7 @@ const HomePage: React.FC<HomePageProps> = ({
       lines.push({
         key: 'expense',
         text: `-${formatStatAmount(stats.expense, currency)}`,
-        className: 'text-emerald-400 font-black text-[11px] tabular-nums tracking-tighter leading-none truncate',
+        className: 'text-emerald-400 light:text-positive font-black text-[11px] tabular-nums tracking-tighter leading-none truncate',
       });
     }
 
@@ -109,8 +109,8 @@ const HomePage: React.FC<HomePageProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#1a1c2c] overflow-hidden relative font-sans text-slate-200">
-      <div className="relative flex-none z-30 bg-[#1a1c2c] shadow-lg shadow-black/40">
+    <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
+      <div className="relative flex-none z-30 bg-canvas shadow-lg shadow-black/40">
         <Calendar 
           selectedDate={selectedDate}
           viewMode={calendarViewMode}
@@ -126,7 +126,7 @@ const HomePage: React.FC<HomePageProps> = ({
         <button
           type="button"
           onClick={() => onCalendarViewModeChange(nextCalendarViewMode)}
-          className="absolute bottom-0 left-1/2 z-50 inline-flex h-8 w-8 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#24273c] text-gray-300 shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-4 ring-[#1a1c2c] transition-all hover:text-white active:scale-95"
+          className="absolute bottom-0 left-1/2 z-50 inline-flex h-8 w-8 -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-full border border-edge/10 bg-panel text-label shadow-[0_6px_18px_rgba(0,0,0,0.35)] ring-4 ring-canvas transition-all hover:text-heading active:scale-95"
           aria-expanded={calendarViewMode === 'month'}
           aria-label={calendarToggleLabel}
           title={calendarToggleLabel}
@@ -139,7 +139,7 @@ const HomePage: React.FC<HomePageProps> = ({
           <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 z-40 flex items-center justify-between px-6">
             <button
               onClick={onPrevDay}
-              className="pointer-events-auto w-8 h-8 rounded-full bg-[#24273c]/80 border border-white/10 text-gray-300 flex items-center justify-center shadow-lg hover:text-white active:scale-90 transition-all"
+              className="pointer-events-auto w-8 h-8 rounded-full bg-panel/80 border border-edge/10 text-label flex items-center justify-center shadow-lg hover:text-heading active:scale-90 transition-all"
               aria-label="切換到昨天"
               title="昨天"
             >
@@ -147,7 +147,7 @@ const HomePage: React.FC<HomePageProps> = ({
             </button>
             <button
               onClick={onNextDay}
-              className="pointer-events-auto w-8 h-8 rounded-full bg-[#24273c]/80 border border-white/10 text-gray-300 flex items-center justify-center shadow-lg hover:text-white active:scale-90 transition-all"
+              className="pointer-events-auto w-8 h-8 rounded-full bg-panel/80 border border-edge/10 text-label flex items-center justify-center shadow-lg hover:text-heading active:scale-90 transition-all"
               aria-label="切換到明天"
               title="明天"
             >
@@ -179,7 +179,7 @@ const HomePage: React.FC<HomePageProps> = ({
             ) : (
               <div className="flex flex-col items-center justify-center py-20 px-10 text-center">
                 <div className="text-7xl mb-6 filter grayscale opacity-40">☕</div>
-                <p className="text-gray-400 font-medium text-lg">今天還沒有任何紀錄</p>
+                <p className="text-caption font-medium text-lg">今天還沒有任何紀錄</p>
               </div>
             )}
 
@@ -190,12 +190,12 @@ const HomePage: React.FC<HomePageProps> = ({
                   if (shouldSuppressClick()) return;
                   onOpenStats();
                 }}
-                className="w-full bg-[#24273c]/50 border border-white/5 rounded-[1.2rem] p-4 flex items-start shadow-xl text-left transition-all hover:border-cyan-500/20 hover:bg-[#2a2d44]/70 active:scale-[0.99]"
+                className="w-full bg-panel/50 border border-edge/5 rounded-[1.2rem] p-4 flex items-start shadow-xl text-left transition-all hover:border-cyan-500/20 hover:bg-raised/70 active:scale-[0.99]"
               >
-                <div className="flex-1 self-stretch border-r border-white/5 pr-4 space-y-1.5 opacity-60">
+                <div className="flex-1 self-stretch border-r border-edge/5 pr-4 space-y-1.5 opacity-60 light:opacity-100">
                   <div className="flex items-center gap-1 mb-1">
-                    <span className="text-gray-500 text-[9px] font-black uppercase tracking-[0.1em]">本月</span>
-                    {monthlyCurrencyCount > 1 && <Globe size={10} className="text-cyan-500" aria-hidden="true" />}
+                    <span className="text-hint text-[9px] font-black uppercase tracking-[0.1em]">本月</span>
+                    {monthlyCurrencyCount > 1 && <Globe size={10} className="text-cyan-500 light:text-action" aria-hidden="true" />}
                   </div>
                   {Object.entries(monthlyStatsByCurrency).length > 0 ? (
                     Object.entries(monthlyStatsByCurrency).map(([curr, stats]) => (
@@ -206,15 +206,15 @@ const HomePage: React.FC<HomePageProps> = ({
                       </div>
                     )).slice(0, 2)
                   ) : (
-                    <div className="text-gray-700 font-bold text-[11px]">{formatStatAmount(0, defaultCurrency)}</div>
+                    <div className="text-faint font-bold text-[11px]">{formatStatAmount(0, defaultCurrency)}</div>
                   )}
-                  {monthlyCurrencyCount > 2 && <div className="text-[8px] text-gray-600 font-black">+ 更多幣別</div>}
+                  {monthlyCurrencyCount > 2 && <div className="text-[8px] text-subtle font-black">+ 更多幣別</div>}
                 </div>
 
                 <div className="flex-[1.2] pl-4 space-y-1.5 text-right">
                   <div className="flex items-center justify-end gap-1 mb-1">
-                    <span className="text-gray-400 text-[10px] font-black uppercase tracking-[0.2em]">本日</span>
-                    {dailyCurrencyCount > 1 && <Globe size={10} className="text-cyan-500" aria-hidden="true" />}
+                    <span className="text-caption text-[10px] font-black uppercase tracking-[0.2em]">本日</span>
+                    {dailyCurrencyCount > 1 && <Globe size={10} className="text-cyan-500 light:text-action" aria-hidden="true" />}
                   </div>
                   {Object.entries(dailyStatsByCurrency).length > 0 ? (
                     Object.entries(dailyStatsByCurrency).map(([curr, stats]) => (
@@ -225,11 +225,11 @@ const HomePage: React.FC<HomePageProps> = ({
                       </div>
                     ))
                   ) : (
-                    <div className="text-gray-700 font-black text-[11px]">{formatStatAmount(0, defaultCurrency)}</div>
+                    <div className="text-faint font-black text-[11px]">{formatStatAmount(0, defaultCurrency)}</div>
                   )}
                 </div>
               </button>
-              <p className="text-center text-[10px] text-gray-700 font-bold uppercase tracking-[0.4em] mt-12 opacity-15">Cozy Pocket • Minimalism</p>
+              <p className="text-center text-[10px] text-faint font-bold uppercase tracking-[0.4em] mt-12 opacity-15">Cozy Pocket • Minimalism</p>
             </div>
           </div>
         </div>

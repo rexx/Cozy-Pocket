@@ -66,7 +66,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
     const label = highlights?.[key];
     const text = wrapContent ? singleLine(value) : value;
     const content = !label ? text : (
-      <mark title={label} className="rounded bg-amber-300/15 text-amber-200 underline decoration-dotted underline-offset-2 box-decoration-clone">
+      <mark title={label} className="rounded bg-amber-300/15 text-caution underline decoration-dotted underline-offset-2 box-decoration-clone">
         {(showLabel || !value) && <span>{label}：</span>}
         {text || '未填'}
       </mark>
@@ -147,8 +147,8 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
         if (shouldSuppressClick?.()) return;
         onClick?.(transaction);
       }}
-      className={`flex items-center gap-4 py-4 px-5 transition-all duration-200 border-b border-white/5 last:border-0 group ${
-        onClick ? 'cursor-pointer active:bg-white/5' : ''
+      className={`flex items-center gap-4 py-4 px-5 transition-all duration-200 border-b border-edge/5 last:border-0 group ${
+        onClick ? 'cursor-pointer active:bg-tint/5' : ''
       }`}
     >
       <div 
@@ -160,7 +160,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
       
       <div className="flex-1 min-w-0">
         <div className={`flex justify-between items-center mb-0.5 ${wrapContent ? 'flex-wrap gap-x-4' : ''}`}>
-          <h3 className={`min-w-0 text-gray-100 font-bold text-base tracking-tight leading-tight ${textFit}`}>
+          <h3 className={`min-w-0 text-title font-bold text-base tracking-tight leading-tight ${textFit}`}>
             {highlight(titleKey, title, titleKey !== 'name')}
           </h3>
           <div className={`flex items-center gap-1.5 flex-shrink-0 ${wrapContent ? 'ml-auto' : 'ml-4'}`}>
@@ -172,7 +172,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
             <span
               title={isCompactDate ? fullDateTime : undefined}
               aria-label={isCompactDate ? fullDateTime : undefined}
-              className="text-[10px] text-gray-600 font-bold tabular-nums whitespace-nowrap"
+              className="text-[10px] text-subtle font-bold tabular-nums whitespace-nowrap"
             >
               {highlight('timestamp', formattedTime)}
             </span>
@@ -180,7 +180,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
         </div>
         
         <div className={`flex justify-between items-center ${wrapContent ? 'flex-wrap gap-x-4' : ''}`}>
-          <p className={`min-w-0 text-gray-500 text-xs font-medium ${textFit} ${wrapContent ? 'flex-auto' : ''}`}>
+          <p className={`min-w-0 text-hint text-xs font-medium ${textFit} ${wrapContent ? 'flex-auto' : ''}`}>
             {subtitleParts.map((part, index) => (
               <React.Fragment key={index}>{index > 0 && ' · '}{part}</React.Fragment>
             ))}
@@ -190,16 +190,16 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
               <span
                 title={transaction.paymentMethod}
                 aria-label={transaction.paymentMethod}
-                className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md border border-white/5 bg-white/5 text-gray-500"
+                className="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md border border-edge/5 bg-tint/5 text-hint"
               >
                 <PaymentMethodIcon size={13} strokeWidth={2.5} />
               </span>
             ) : (
-              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-500 font-black uppercase tracking-widest border border-white/5">
+              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-tint/5 text-hint font-black uppercase tracking-widest border border-edge/5">
                 {highlight('paymentMethod', transaction.paymentMethod)}
               </span>
             )}
-            <span className={`font-black text-lg tabular-nums ${isIncome ? 'text-rose-400' : 'text-emerald-400'}`}>
+            <span className={`font-black text-lg tabular-nums ${isIncome ? 'text-rose-400 light:text-negative' : 'text-emerald-400 light:text-positive'}`}>
               {amount}
             </span>
           </div>
@@ -211,7 +211,7 @@ const TransactionItem: React.FC<TransactionItemProps> = ({
             {tags.map((tag, index) => (
               <span
                 key={`${tag}-${index}`}
-                className={`max-w-full text-[10px] px-1.5 py-0.5 rounded-md bg-white/5 text-gray-400 font-bold border border-white/5 ${textFit}`}
+                className={`max-w-full text-[10px] px-1.5 py-0.5 rounded-md bg-tint/5 text-caption font-bold border border-edge/5 ${textFit}`}
               >
                 {comparedTags?.has(tag) ? <HistoryValue>#{tag}</HistoryValue> : highlight('tags', '#' + tag)}
               </span>
