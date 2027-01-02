@@ -15,7 +15,7 @@ export interface ParsedTransactionResult {
 }
 
 const PAYMENT_METHOD_VALUES = ['現金', '信用卡', '電子支付', '轉帳'] as const;
-const GEMINI_TRANSACTION_MODEL = 'gemini-3.1-flash-lite-preview';
+const GEMINI_TRANSACTION_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_THINKING_LEVEL = ThinkingLevel.MINIMAL;
 const CATEGORY_ID_VALUES = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES].map((category) => category.id);
 const SUB_CATEGORY_ID_VALUES = EXPENSE_CATEGORIES.flatMap((category) => (
