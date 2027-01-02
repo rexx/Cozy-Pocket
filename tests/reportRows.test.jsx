@@ -12,6 +12,7 @@ const before = {
 const after = { ...before, name: 'After name', timestamp: 1735722019, merchant: 'x'.repeat(180) };
 const pair = { transactionId: before.id, before, after, action: 'updatedFromCloud', reason: 'content_mismatch' };
 const onEdit = vi.fn();
+const onMissingTransaction = vi.fn();
 let root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -31,7 +32,7 @@ async function open(entry, transactions, category) {
       failed: 0, pushedBackToCloud: 0, [entry.action]: 1 },
   };
   await act(async () => root.render(
-    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} />
+    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} onMissingTransaction={onMissingTransaction} />
   ));
   await act(async () => Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes(category)).click());
   expect(document.body.textContent).not.toContain('編輯交易');
@@ -61,14 +62,36 @@ test.each([
 });
 
 test.each([
-  [pair, [], '雲端覆蓋本機'],
   [{ ...pair, action: 'failed', reason: 'deleted_during_pull' }, [after], '失敗'],
+  [{ ...pair, action: 'failed', reason: 'deleted_during_pull' }, [], '失敗'],
+  [{ ...pair, after: { ...after, id: 'other' } }, [], '雲端覆蓋本機'],
   [{ ...pair, after: { ...after, id: 'other' } }, [after], '雲端覆蓋本機'],
   [{ ...pair, after: undefined }, [after], '雲端覆蓋本機'],
-])('missing, failed or historical records stay read-only (%#)', async (entry, transactions, category) => {
+])('failed or invalid historical records stay read-only (%#)', async (entry, transactions, category) => {
   await open(entry, transactions, category);
   expect(editable()).toBeNull();
   rows().forEach(h => h.click());
+  expect(onEdit).not.toHaveBeenCalled();
+  expect(onMissingTransaction).not.toHaveBeenCalled();
+});
+
+test('deleted transaction snapshots show feedback instead of entering edit', async () => {
+  await open(pair, [], '雲端覆蓋本機');
+  expect(editable()).toBeNull();
+  const missing = Array.from(document.querySelectorAll('[role="button"][aria-label^="此筆交易已不存在"]'));
+  expect(missing).toHaveLength(2);
+  missing[0].click();
+  missing[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  expect(onMissingTransaction).toHaveBeenCalledTimes(2);
+  expect(onEdit).not.toHaveBeenCalled();
+});
+
+test.each(['雲端讀取', '未變更'])('missing summary card notifies in %s', async category => {
+  await open({ transactionId: 'demo', action: 'unchanged', reason: 'identical' }, [], category);
+  const header = Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('ID demo'));
+  expect(header.textContent).toContain('本機無此交易');
+  header.click();
+  expect(onMissingTransaction).toHaveBeenCalledOnce();
   expect(onEdit).not.toHaveBeenCalled();
 });
 

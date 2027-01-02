@@ -11,6 +11,7 @@ interface PullReportsPageProps {
   transactions: Transaction[];
   paymentMethodDisplayMode?: PaymentMethodDisplayMode;
   onEdit: (id: string, history?: ReportHistory) => Promise<void>;
+  onMissingTransaction: () => void;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
   focusReportId?: string;
@@ -103,7 +104,7 @@ const entryMatchesCategory = (entry: PullReportEntry, category: ReportCategory) 
 
 const PullReportsPage: React.FC<PullReportsPageProps> = ({
   reports: storedReports,
-  transactions, paymentMethodDisplayMode, onEdit,
+  transactions, paymentMethodDisplayMode, onEdit, onMissingTransaction,
   onClose,
   onDeleteReport,
   focusReportId,
@@ -160,9 +161,10 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
     highlights?: Partial<Record<keyof Transaction, string>>,
   ) => {
     const history = reportHistory(entry);
-    const editable = (label !== 'Before' || !!history) && entry.action !== 'failed' &&
-      tx.id === entry.transactionId && currentById.has(entry.transactionId);
-    const edit = editable ? () => void onEdit(entry.transactionId, history) : undefined;
+    const validRow = (label !== 'Before' || !!history) && entry.action !== 'failed' && tx.id === entry.transactionId;
+    const missing = validRow && !currentById.has(entry.transactionId);
+    const editable = validRow && !missing;
+    const activate = missing ? onMissingTransaction : editable ? () => void onEdit(entry.transactionId, history) : undefined;
     return (
       <div className="min-w-0">
         {label && (
@@ -176,9 +178,9 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
           wrapContent
           highlights={highlights}
           otherTags={label === 'Before' ? entry.after?.tags : entry.before?.tags}
-          actionLabel={edit ? '編輯本機最新交易：' + (tx.name || tx.merchant || tx.id) : undefined}
+          actionLabel={activate ? (missing ? '此筆交易已不存在：' : '編輯本機最新交易：') + (tx.name || tx.merchant || tx.id) : undefined}
           paymentMethodDisplayMode={paymentMethodDisplayMode}
-          onClick={edit}
+          onClick={activate}
         />
       </div>
     );
@@ -320,17 +322,23 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
                         const summary = selectedCategory === 'fetched' || selectedCategory === 'unchanged';
                         const before = summary ? undefined : entry.before;
                         const after = summary ? current : entry.after;
+                        const missingSummary = summary && !current && entry.action !== 'failed';
+                        const ReportHeader = missingSummary ? 'button' : 'div';
                         const paired = before && after && entry.reason !== 'cloud_only' && entry.reason !== 'local_only';
                         const highlights = paired && before && after
                           ? Object.fromEntries(changedFields(before, after).map(({ key, label }) => [key, label]))
                           : undefined;
                         return (
                           <div key={entry.transactionId} className="overflow-hidden rounded-2xl border border-edge/8 bg-comparison/70">
-                            <div className="flex flex-wrap items-center gap-2 border-b border-edge/5 px-4 py-3 text-[10px] font-black text-detail [overflow-wrap:anywhere]">
+                            <ReportHeader
+                              className="flex w-full flex-wrap items-center gap-2 border-b border-edge/5 px-4 py-3 text-left text-[10px] font-black text-detail [overflow-wrap:anywhere]"
+                              type={missingSummary ? "button" : undefined}
+                              onClick={missingSummary ? onMissingTransaction : undefined}
+                            >
                               <span className="rounded-xl border border-edge/10 bg-tint/5 px-2 py-1">ID {entry.transactionId}</span>
                               {!summary && <span className="rounded-xl border border-edge/10 bg-tint/5 px-2 py-1">{REASON_LABELS[entry.reason]}</span>}
                               {!current && <span>本機無此交易</span>}
-                            </div>
+                            </ReportHeader>
                             {!summary && entry.errorMessage && (
                               <p className="px-4 pt-2 text-xs font-bold text-error [overflow-wrap:anywhere]">{entry.errorMessage}</p>
                             )}
