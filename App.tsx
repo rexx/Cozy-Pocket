@@ -993,7 +993,7 @@ const App: React.FC = () => {
           onQueryChange={setSearchQuery}
           onClearQuery={() => setSearchQuery('')}
         />
-        <LazyPanel key="SearchPage" onClose={closeSearchPage}>
+        <LazyPanel key="SearchPage" onClose={closeSearchPage} showBack={false}>
           <SearchPage
             searchQuery={searchQuery}
             filteredTransactions={filteredTransactions}

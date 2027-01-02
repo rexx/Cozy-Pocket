@@ -119,7 +119,7 @@ this.version(2).stores({
 
 ### 6.2 AI 解析
 *   整合 Gemini API，支援將自然語言輸入（如「午餐 120 現金」）結構化為帳務紀錄。
-*   AI 交易解析目前使用 `gemini-3.1-flash-lite-preview`，並將 Gemini 3 thinking level 設為 `minimal`，以符合 free tier 日常記帳用量與低延遲需求。
+*   AI 交易解析目前使用 `gemini-3.5-flash-lite`，並將 Gemini 3 thinking level 設為 `minimal`，以符合 free tier 日常記帳用量與低延遲需求。
 *   Gemini API key 由使用者在「資料與設定」頁輸入並儲存在本機 IndexedDB，不使用 build-time env。
 *   AI 快速填寫整合為新增交易頁的「支出 / AI / 收入」tab 之一，AI tab 夾在支出與收入中間，按鈕本體只顯示 `Sparkles` icon 不含文字，active 時 icon 與底色 underline 採用 cyan。
 *   只有切到 AI tab 才會顯示 AI 輸入區與其狀態訊息；切到 AI tab 時會自動 focus 輸入框，方便使用者直接輸入。停留在支出／收入 tab 時表單佔滿整個 modal 內容，不再保留 AI 輸入框佔位。
