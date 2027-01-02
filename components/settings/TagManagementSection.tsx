@@ -78,7 +78,7 @@ const TagChipList: React.FC<{ tags: string[] }> = ({ tags }) => (
     {tags.map((tag) => (
       <span
         key={tag}
-        className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-black text-white"
+        className="rounded-full border border-edge/10 bg-tint/5 px-2 py-0.5 text-[11px] font-black text-heading"
       >
         #{tag}
       </span>
@@ -325,7 +325,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
     <SettingsSection>
       {tagSummaries.length === 0 && statusMessage}
       {tagSummaries.length === 0 ? (
-        <div className={`${sectionPanelClassName} text-sm text-slate-400`}>目前還沒有可管理的 tag。</div>
+        <div className={`${sectionPanelClassName} text-sm text-meta`}>目前還沒有可管理的 tag。</div>
       ) : (
         <>
           <div ref={tagListPanelRef} className={sectionPanelClassName}>
@@ -341,7 +341,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
               <p className={sectionLabelClassName}>Select Tag</p>
             </ManagementSearch>
             {filteredTags.length === 0 && (
-              <p role="status" className="mt-4 text-sm text-slate-400">找不到符合條件的 Tag。</p>
+              <p role="status" className="mt-4 text-sm text-meta">找不到符合條件的 Tag。</p>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
               {filteredTags.map(({ tag, count }) => (
@@ -352,8 +352,8 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                   onClick={() => handleSelectTag(tag)}
                   className={`min-w-0 max-w-full wrap-anywhere rounded-full border px-3 py-2 text-xs font-black transition-colors ${
                     selectedTag === tag
-                      ? 'border-cyan-400/25 bg-cyan-500/12 text-cyan-100'
-                      : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
+                      ? 'border-cyan-400/25 bg-cyan-500/12 text-cyan-100 light:text-action'
+                      : 'border-edge/10 bg-inset text-detail hover:text-heading'
                   }`}
                 >
                   #{tag} · {count} 筆
@@ -376,12 +376,12 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                     aria-expanded={editing}
                     disabled={isBusy}
                     onClick={() => editing ? handleSelectTag(selectedTag) : setTagDraft('')}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-link hover:bg-tint/10 disabled:opacity-40"
                   >
                     {editing ? <X size={19} /> : <PencilLine size={19} />}
                   </button>
                 </div>
-                <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
+                <div className="wrap-anywhere rounded-2xl border border-edge/10 bg-inset px-3 py-3 text-sm font-bold text-heading">
                   #{selectedTag}
                 </div>
                 <button
@@ -404,7 +404,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Tags</label>
                   <div className="relative">
-                    <PencilLine size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <PencilLine size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-note" />
                     <input
                       type="text"
                       value={replacementInput}
@@ -466,7 +466,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                     </>
                   )}
                   {preview.existingReplacementTags.length > 0 && (
-                    <p className="flex flex-wrap items-center gap-1.5 text-amber-200">
+                    <p className="flex flex-wrap items-center gap-1.5 text-caution">
                       <span>提醒：</span>
                       <TagChipList tags={preview.existingReplacementTags} />
                       <span>已存在；確認後會合併為同一個 tag，每筆交易會自動去除重複 tag。</span>
@@ -509,13 +509,13 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={sectionLabelClassName}>Related Transactions</p>
-                  <span className="text-xs font-bold text-slate-400">
+                  <span className="text-xs font-bold text-meta">
                     #{selectedTag} · {tagTransactions.length} 筆
                   </span>
                 </div>
-                <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0f1321]">
+                <div className="overflow-hidden rounded-2xl border border-edge/10 bg-inset">
                   {isTagTransactionsLoading ? (
-                    <div className="px-4 py-6 text-center text-sm text-slate-400">載入中...</div>
+                    <div className="px-4 py-6 text-center text-sm text-meta">載入中...</div>
                   ) : tagTransactions.length > 0 ? (
                     tagTransactions.map((tx) => (
                       <TransactionItem
@@ -527,7 +527,7 @@ const TagManagementSection: React.FC<TagManagementSectionProps> = ({
                       />
                     ))
                   ) : (
-                    <div className="px-4 py-6 text-center text-sm text-slate-400">目前沒有符合這個 tag 的交易。</div>
+                    <div className="px-4 py-6 text-center text-sm text-meta">目前沒有符合這個 tag 的交易。</div>
                   )}
                 </div>
               </div>

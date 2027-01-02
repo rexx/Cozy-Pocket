@@ -175,7 +175,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
 
   const pageTitle = section ? SETTINGS_SECTION_COPY[section].title : '資料與設定';
   const pageBackgroundStyle: React.CSSProperties = {
-    background: `radial-gradient(circle at top, ${SECTION_GLOW_COLORS[section || 'overview']}, transparent 28%), linear-gradient(180deg, #1f2235 0%, #171a29 48%, #121520 100%)`,
+    background: `radial-gradient(circle at top, ${SECTION_GLOW_COLORS[section || 'overview']}, transparent 28%), var(--page-gradient)`,
   };
   const overviewItems: SettingsOverviewItem[] = [
     {
@@ -184,7 +184,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.preferences.description,
       meta: `${defaultCurrency} · ${enabledCurrencies.length} 個可用幣別`,
       icon: Globe,
-      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-cyan-200',
+      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-link',
     },
     {
       section: 'ai',
@@ -192,7 +192,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.ai.description,
       meta: hasGeminiApiKey ? 'API key 已設定' : '尚未設定 API key',
       icon: Sparkles,
-      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-cyan-200',
+      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-link',
     },
     {
       section: 'sync',
@@ -200,7 +200,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.sync.description,
       meta: isOffline ? '目前離線' : '可執行同步',
       icon: CloudUpload,
-      accentClassName: 'border-indigo-400/20 bg-indigo-500/12 text-indigo-200',
+      accentClassName: 'border-indigo-400/20 bg-indigo-500/12 text-indigo-200 light:text-indigo-800',
     },
     {
       section: 'tags',
@@ -208,7 +208,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.tags.description,
       meta: `${tagSummaries.length} 個 tag`,
       icon: Tags,
-      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-cyan-200',
+      accentClassName: 'border-cyan-400/20 bg-cyan-500/12 text-link',
     },
     {
       section: 'merchant',
@@ -216,7 +216,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.merchant.description,
       meta: `${merchantSummaries.length} 個商家`,
       icon: Store,
-      accentClassName: 'border-amber-400/20 bg-amber-500/12 text-amber-200',
+      accentClassName: 'border-amber-400/20 bg-amber-500/12 text-caution',
     },
     {
       section: 'import-export',
@@ -224,7 +224,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY['import-export'].description,
       meta: '交易與設定備份',
       icon: ArrowUpDown,
-      accentClassName: 'border-amber-400/20 bg-amber-500/12 text-amber-200',
+      accentClassName: 'border-amber-400/20 bg-amber-500/12 text-caution',
     },
     {
       section: 'danger',
@@ -232,7 +232,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       description: SETTINGS_SECTION_COPY.danger.description,
       meta: '建置資訊 / Toast 測試',
       icon: Wrench,
-      accentClassName: 'border-slate-400/20 bg-slate-500/12 text-slate-200',
+      accentClassName: 'border-slate-400/20 bg-slate-500/12 text-body',
     },
   ];
 
@@ -257,7 +257,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
                 else if (item.section === 'annual') onOpenPullReports();
                 else onOpenSection(item.section);
               }}
-              className="group flex min-h-[9.5rem] items-stretch gap-4 rounded-[28px] border border-white/8 bg-white/[0.045] p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-colors hover:bg-white/[0.065] active:scale-[0.99] sm:p-6"
+              className="group flex min-h-[9.5rem] items-stretch gap-4 rounded-[28px] border border-edge/8 bg-tint/[0.045] p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-colors hover:bg-tint/[0.065] active:scale-[0.99] sm:p-6"
             >
               <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border ${item.accentClassName}`}>
                 <Icon size={20} />
@@ -265,12 +265,12 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <h3 className="text-base font-black tracking-[0.02em] text-white">{item.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-400">{item.description}</p>
+                    <h3 className="text-base font-black tracking-[0.02em] text-heading">{item.title}</h3>
+                    <p className="mt-2 text-sm leading-relaxed text-meta">{item.description}</p>
                   </div>
-                  <ChevronRight size={20} className="mt-0.5 shrink-0 text-slate-500 transition-colors group-hover:text-white" />
+                  <ChevronRight size={20} className="mt-0.5 shrink-0 text-note transition-colors group-hover:text-heading" />
                 </div>
-                <p className="mt-auto pt-4 text-xs font-black uppercase tracking-[0.18em] text-slate-500">{item.meta}</p>
+                <p className="mt-auto pt-4 text-xs font-black uppercase tracking-[0.18em] text-note">{item.meta}</p>
               </div>
             </button>
           );
@@ -388,7 +388,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#1a1c2c] select-none overflow-hidden text-slate-200">
+    <div className="flex h-full w-full flex-col bg-canvas select-none overflow-hidden text-body">
       <div className="flex-none">
         <PageHeader
           title={showTagDetail ? '標籤詳情' : showMerchantDetail ? '商家詳情' : pageTitle}
@@ -407,7 +407,7 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
       >
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
           {section && !showMerchantDetail && !showTagDetail && (
-            <p className="mx-auto max-w-3xl text-center text-sm font-semibold leading-relaxed text-slate-400">
+            <p className="mx-auto max-w-3xl text-center text-sm font-semibold leading-relaxed text-meta">
               {SETTINGS_SECTION_COPY[section].description}
             </p>
           )}

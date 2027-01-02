@@ -132,14 +132,14 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
           || format(new Date(tx.timestamp * 1000), 'yyyy-MM-dd HH:mm');
         const amountLabel = formatCurrencyAmount(tx.amount, tx.currency || 'TWD');
         const sign = tx.type === '支出' ? '-' : '+';
-        return `<li class="flex justify-between gap-3"><span class="truncate text-slate-200">${escapeHtml(dateLabel)} · ${escapeHtml(label)}</span><span class="font-mono text-slate-300">${sign}${escapeHtml(amountLabel)}</span></li>`;
+        return `<li class="flex justify-between gap-3"><span class="truncate text-body">${escapeHtml(dateLabel)} · ${escapeHtml(label)}</span><span class="font-mono text-detail">${sign}${escapeHtml(amountLabel)}</span></li>`;
       })
       .join('');
     const previewHtml = `
       <div class="space-y-2 text-sm">
-        <p class="text-slate-300">將刪除 <span class="font-black text-white">${candidates.length}</span> 筆 id 以 <code class="rounded bg-white/10 px-1 py-0.5 text-xs">sample-tx-</code> 開頭的範例交易：</p>
-        <ul class="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-white/10 bg-white/5 p-3">${previewItems}</ul>
-        <p class="text-xs text-slate-400">此操作只會刪除 id 具有範例資料 prefix 的交易，不會影響你自己建立的紀錄。</p>
+        <p class="text-detail">將刪除 <span class="font-black text-heading">${candidates.length}</span> 筆 id 以 <code class="rounded bg-tint/10 px-1 py-0.5 text-xs">sample-tx-</code> 開頭的範例交易：</p>
+        <ul class="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-edge/10 bg-tint/5 p-3">${previewItems}</ul>
+        <p class="text-xs text-meta">此操作只會刪除 id 具有範例資料 prefix 的交易，不會影響你自己建立的紀錄。</p>
       </div>
     `;
 
@@ -169,7 +169,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
   return (
     <SettingsSection>
       <DeveloperToolsPanel onNotify={onNotify} />
-      <div className="border-t border-red-400/30 pt-5 text-red-300">
+      <div className="border-t border-red-400/30 pt-5 text-red-300 light:text-danger">
         <h2 className="font-black">危險操作</h2>
         <p className="mt-1 text-sm">以下操作會變更資料。重置會清除所有本機資料，無法復原。</p>
       </div>
@@ -177,7 +177,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">
             <p className={sectionLabelClassName}>Reset Local Data</p>
-            <p className="text-sm text-slate-300">清除此版本的本機資料，並重新載入頁面。</p>
+            <p className="text-sm text-detail">清除此版本的本機資料，並重新載入頁面。</p>
           </div>
           <button
             ref={resetButton}
@@ -194,8 +194,8 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">
             <p className={sectionLabelClassName}>Sample Data</p>
-            <p className="text-sm text-slate-300">
-              插入預設範例交易方便驗證畫面或 demo；刪除範例資料只會移除 id 以 <code className="rounded bg-white/10 px-1 py-0.5 text-xs">sample-tx-</code> 開頭、由本入口建立的紀錄。
+            <p className="text-sm text-detail">
+              插入預設範例交易方便驗證畫面或 demo；刪除範例資料只會移除 id 以 <code className="rounded bg-tint/10 px-1 py-0.5 text-xs">sample-tx-</code> 開頭、由本入口建立的紀錄。
             </p>
           </div>
           <div className="mt-auto flex flex-col gap-2 sm:flex-row">

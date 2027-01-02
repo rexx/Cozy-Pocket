@@ -319,7 +319,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col`}>
           <div className="mb-4 space-y-1">
             <p className={sectionLabelClassName}>Export Backup</p>
-            <p className="text-sm text-slate-300">將目前所有記帳紀錄匯出為 CSV。</p>
+            <p className="text-sm text-detail">將目前所有記帳紀錄匯出為 CSV。</p>
           </div>
           <div className="mt-auto">
             <button type="button" onClick={() => void handleExportToCsv()} className={`${sectionSecondaryButtonClassName} w-full`}>
@@ -332,7 +332,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col space-y-4`}>
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Import From CSV</p>
-            <p className="text-sm text-slate-300">選擇備份檔，先看預覽再決定如何匯入。</p>
+            <p className="text-sm text-detail">選擇備份檔，先看預覽再決定如何匯入。</p>
           </div>
 
           <input ref={fileInputRef} type="file" accept=".csv" className="hidden" onChange={(e) => void withImportLock(signal => handleImportFileChange(e, signal), true)} />
@@ -347,7 +347,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           </button>
 
           {isParsingImportFile && (
-            <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
+            <div className="rounded-2xl border border-edge/10 bg-tint/5 px-4 py-3 text-xs text-detail">
               解析檔案中，正在建立匯入預覽...
             </div>
           )}
@@ -357,11 +357,11 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
               <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 <p>資料列：{importPreview.totalRows} 行</p>
                 <p>可匯入：{importPreview.validRows} 筆</p>
-                <p className="text-amber-200">重複 ID（既有資料）：{importPreview.duplicateWithExistingCount} 筆</p>
-                <p className="text-amber-200">重複 ID（檔案內）：{importPreview.duplicateInFileCount} 筆</p>
+                <p className="text-caution">重複 ID（既有資料）：{importPreview.duplicateWithExistingCount} 筆</p>
+                <p className="text-caution">重複 ID（檔案內）：{importPreview.duplicateInFileCount} 筆</p>
               </div>
               {importPreview.invalidRows > 0 && (
-                <details className="text-red-300">
+                <details className="text-red-300 light:text-danger">
                   <summary>略過 {importPreview.invalidRows} 筆格式不符，已停用覆寫。查看原因</summary>
                   {importPreview.rejected.map(row => (
                     <p key={row.rowNumber}>第 {row.rowNumber} 行：{row.reason}</p>
@@ -399,7 +399,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col space-y-4`}>
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Export Settings</p>
-            <p className="text-sm text-slate-300">把偏好設定匯出為 JSON，重裝 App 後可一次還原。</p>
+            <p className="text-sm text-detail">把偏好設定匯出為 JSON，重裝 App 後可一次還原。</p>
           </div>
 
           <div className="space-y-2">
@@ -410,8 +410,8 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
                   key={option.key}
                   className={`flex items-center gap-3 rounded-2xl border px-3 py-3 text-sm font-bold transition-colors ${
                     checked
-                      ? 'border-cyan-400/25 bg-cyan-500/12 text-white'
-                      : 'border-white/10 bg-[#0f1321] text-slate-400'
+                      ? 'border-cyan-400/25 bg-cyan-500/12 text-heading'
+                      : 'border-edge/10 bg-inset text-meta'
                   }`}
                 >
                   <input
@@ -422,7 +422,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
                   />
                   <span className="min-w-0">
                     {option.label}
-                    <span className="ml-2 text-xs font-medium text-slate-500">{option.hint}</span>
+                    <span className="ml-2 text-xs font-medium text-note">{option.hint}</span>
                   </span>
                 </label>
               );
@@ -430,7 +430,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           </div>
 
           {hasSensitiveBackupOption && (
-            <div className="flex items-start gap-2 rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-200">
+            <div className="flex items-start gap-2 rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-caution">
               <ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <p>匯出的檔案會含明文金鑰，請勿分享或上傳到公開空間。</p>
             </div>
@@ -447,7 +447,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
         <div className={`${sectionPanelClassName} flex h-full flex-col space-y-4`}>
           <div className="space-y-1">
             <p className={sectionLabelClassName}>Restore Settings</p>
-            <p className="text-sm text-slate-300">選擇設定備份檔，先看預覽再決定是否還原。</p>
+            <p className="text-sm text-detail">選擇設定備份檔，先看預覽再決定是否還原。</p>
           </div>
 
           <input
@@ -469,7 +469,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
           </button>
 
           {isParsingSettingsFile && (
-            <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-xs text-slate-300">
+            <div className="rounded-2xl border border-edge/10 bg-tint/5 px-4 py-3 text-xs text-detail">
               解析檔案中，正在建立還原預覽...
             </div>
           )}
@@ -480,15 +480,15 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
                 <p>匯出時間：{formatBackupTimestamp(settingsPreview.exportedAt)}</p>
                 <p>設定項目：{settingsPreview.settingKeys.length} 項</p>
                 <p>同步紀錄：{settingsPreview.pullReportCount} 筆</p>
-                <p className={settingsPreview.includesGeminiApiKey ? 'text-amber-200' : ''}>
+                <p className={settingsPreview.includesGeminiApiKey ? 'text-caution' : ''}>
                   Gemini API key：{settingsPreview.includesGeminiApiKey ? '包含' : '未包含'}
                 </p>
-                <p className={settingsPreview.includesSyncCredentials ? 'text-amber-200' : ''}>
+                <p className={settingsPreview.includesSyncCredentials ? 'text-caution' : ''}>
                   {settingsPreview.syncNotice}
                 </p>
               </div>
               {settingsPreview.skippedEntryCount > 0 && (
-                <p className="text-red-300">略過無效項目：{settingsPreview.skippedEntryCount} 項</p>
+                <p className="text-red-300 light:text-danger">略過無效項目：{settingsPreview.skippedEntryCount} 項</p>
               )}
             </SettingsFeedbackCard>
           )}

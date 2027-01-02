@@ -70,7 +70,7 @@ const Calendar: React.FC<CalendarProps> = ({
   const goToNextPeriod = () => onDateSelect(viewMode === 'week' ? addDays(safeDate, 7) : addMonths(safeDate, 1));
   const goToPrevPeriod = () => onDateSelect(viewMode === 'week' ? addDays(safeDate, -7) : addMonths(safeDate, -1));
   const goToToday = () => onDateSelect(new Date());
-  const monthNavButtonClassName = 'pointer-events-auto w-8 h-8 rounded-full bg-[#24273c]/80 border border-white/10 text-gray-300 flex items-center justify-center shadow-lg hover:text-white active:scale-90 transition-all';
+  const monthNavButtonClassName = 'pointer-events-auto w-8 h-8 rounded-full bg-panel/80 border border-edge/10 text-label flex items-center justify-center shadow-lg hover:text-heading active:scale-90 transition-all';
   const iconButtonClassName = 'flex h-9 w-9 items-center justify-center text-gray-500 transition-all hover:text-cyan-400 active:scale-90';
   const actionSlotClassName = 'flex h-9 items-center justify-center';
   const { swipeHandlers, shouldSuppressClick } = useHorizontalSwipe({
@@ -101,7 +101,7 @@ const Calendar: React.FC<CalendarProps> = ({
   };
 
   return (
-    <div className="bg-[#1a1c2c] p-4 pt-0 select-none">
+    <div className="bg-canvas p-4 pt-0 select-none">
       <HeaderBar calendar className="mb-3 flex w-full items-center gap-2 px-1">
         <div className="flex min-w-0 flex-1 items-center justify-between">
           <div className={actionSlotClassName}>
@@ -226,7 +226,7 @@ const Calendar: React.FC<CalendarProps> = ({
 
         <div className={`grid grid-cols-7 text-center ${viewMode === 'week' ? 'gap-y-2' : 'gap-y-1'}`}>
           {weekDays.map(day => (
-            <span key={day} className="text-[10px] text-gray-600 font-bold uppercase tracking-widest">{day}</span>
+            <span key={day} className="text-[10px] text-subtle font-bold uppercase tracking-widest">{day}</span>
           ))}
           {calendarDays.map((day, i) => {
             const isSelected = isSameDay(day, safeDate);
@@ -234,13 +234,13 @@ const Calendar: React.FC<CalendarProps> = ({
             const isRecordedDay = hasTransactions(day);
             const dayOfWeek = getDay(day); 
             
-            let dayTextColor = 'text-gray-500';
+            let dayTextColor = 'text-hint';
             if (isCurrentMonth) {
-              dayTextColor = 'text-gray-200';
-              if (dayOfWeek === 6) dayTextColor = 'text-emerald-500/80';
-              if (dayOfWeek === 0) dayTextColor = 'text-red-500/80';
+              dayTextColor = 'text-value';
+              if (dayOfWeek === 6) dayTextColor = 'text-emerald-500/80 light:text-positive';
+              if (dayOfWeek === 0) dayTextColor = 'text-red-500/80 light:text-danger';
             } else {
-              dayTextColor = 'text-gray-700';
+              dayTextColor = 'text-faint';
             }
 
             return (
@@ -256,7 +256,7 @@ const Calendar: React.FC<CalendarProps> = ({
                   w-9 h-9 flex items-center justify-center rounded-full transition-all duration-300
                   ${isSelected ? 'bg-cyan-500 text-black font-bold shadow-[0_0_12px_rgba(34,211,238,0.5)] scale-110' : ''}
                   ${!isSelected && isRecordedDay ? 'bg-gray-500/15' : ''}
-                  ${!isSelected && isCurrentMonth && isSameDay(day, new Date()) ? 'border border-white/20' : ''}
+                  ${!isSelected && isCurrentMonth && isSameDay(day, new Date()) ? 'border border-edge/20' : ''}
                 `}>
                   <span className={`text-sm ${isSelected ? 'text-black' : dayTextColor}`}>
                     {format(day, 'd')}

@@ -272,7 +272,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
     <SettingsSection>
       {merchantSummaries.length === 0 && statusMessage}
       {merchantSummaries.length === 0 ? (
-        <div className={`${sectionPanelClassName} text-sm text-slate-400`}>目前還沒有可管理的商家。</div>
+        <div className={`${sectionPanelClassName} text-sm text-meta`}>目前還沒有可管理的商家。</div>
       ) : (
         <>
           <div className={sectionPanelClassName}>
@@ -301,8 +301,8 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       onClick={() => toggleCategory(id)}
                       className={`shrink-0 rounded-full border px-3 py-2 text-xs font-black transition-all focus-visible:-outline-offset-3 ${
                         selected
-                          ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.12)]'
-                          : 'border-white/10 bg-white/5 text-gray-400 hover:text-white'
+                          ? 'border-cyan-400/40 bg-cyan-500/15 text-link shadow-[0_0_16px_rgba(34,211,238,0.12)]'
+                          : 'border-edge/10 bg-tint/5 text-caption hover:text-heading'
                       }`}
                     >
                       {name}
@@ -311,7 +311,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                 })}
               </div>
             </ManagementSearch>
-            <p role="status" className="mt-3 text-xs font-bold text-slate-400">
+            <p role="status" className="mt-3 text-xs font-bold text-meta">
               顯示 {visibleMerchantSummaries.length} / {filteredMerchantSummaries.length} 個商家
               {hasCategoryFilter && ' · 筆數僅計所選分類'}
             </p>
@@ -326,8 +326,8 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                     onClick={() => handleSelectMerchantToRename(merchant)}
                     className={`min-w-0 max-w-full break-words rounded-2xl border px-3 py-2 text-left text-xs font-black leading-snug transition-colors ${
                       selectedMerchantToRename === merchant
-                        ? 'border-amber-400/25 bg-amber-500/12 text-amber-100'
-                        : 'border-white/10 bg-[#0f1321] text-slate-300 hover:text-white'
+                        ? 'border-amber-400/25 bg-amber-500/12 text-amber-100 light:text-warning'
+                        : 'border-edge/10 bg-inset text-detail hover:text-heading'
                     }`}
                   >
                     {merchant} · {count} 筆
@@ -344,7 +344,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                 )}
               </div>
             ) : (
-              <div className="mt-4 rounded-2xl border border-white/10 bg-[#0f1321] px-4 py-6 text-center text-sm text-slate-400">
+              <div className="mt-4 rounded-2xl border border-edge/10 bg-inset px-4 py-6 text-center text-sm text-meta">
                 找不到符合條件的商家。
               </div>
             )}
@@ -364,12 +364,12 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                     aria-expanded={editing}
                     disabled={isBusy}
                     onClick={() => editing ? handleSelectMerchantToRename(selectedMerchantToRename) : setRenameDraft('')}
-                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-cyan-200 hover:bg-white/10 disabled:opacity-40"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-link hover:bg-tint/10 disabled:opacity-40"
                   >
                     {editing ? <X size={19} /> : <PencilLine size={19} />}
                   </button>
                 </div>
-                <div className="wrap-anywhere rounded-2xl border border-white/10 bg-[#0f1321] px-3 py-3 text-sm font-bold text-white">
+                <div className="wrap-anywhere rounded-2xl border border-edge/10 bg-inset px-3 py-3 text-sm font-bold text-heading">
                   {selectedMerchantToRename}
                 </div>
                 <button
@@ -392,7 +392,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                 <div className="space-y-2">
                   <label className={sectionLabelClassName}>New Merchant Name</label>
                   <div className="relative">
-                    <PencilLine size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <PencilLine size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-note" />
                     <input
                       type="text"
                       value={renamedMerchantInput}
@@ -403,7 +403,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       disabled={isBusy}
                     />
                   </div>
-                  <p className="text-sm font-bold leading-relaxed text-amber-200">
+                  <p className="text-sm font-bold leading-relaxed text-caution">
                     更名或合併會更新此商家在所有分類的交易。
                   </p>
                   <button
@@ -423,10 +423,10 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                   <p>{merchantRenamePreview.oldMerchant} → {merchantRenamePreview.newMerchant}</p>
                   <p>全部分類共影響 {merchantRenamePreview.affectedCount} 筆交易</p>
                   {merchantRenamePreview.normalizedInput !== renamedMerchantInput.trim() && (
-                    <p className="text-slate-300">輸入會整理為：{merchantRenamePreview.normalizedInput}</p>
+                    <p className="text-detail">輸入會整理為：{merchantRenamePreview.normalizedInput}</p>
                   )}
                   {merchantRenamePreview.willMerge && (
-                    <p className="text-amber-200">
+                    <p className="text-caution">
                       提醒：{merchantRenamePreview.newMerchant} 已存在；確認後會合併到既有商家，不會新增重複商家。
                     </p>
                   )}
@@ -455,13 +455,13 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={sectionLabelClassName}>{merchantRenamePreview ? 'Affected Transactions' : 'Related Transactions'}</p>
-                  <span className="text-xs font-bold text-slate-400">
+                  <span className="text-xs font-bold text-meta">
                     {selectedMerchantToRename} · {affectedTransactionCount} 筆
                   </span>
                 </div>
-                <div className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0f1321] no-scrollbar">
+                <div className="max-h-[50vh] overflow-y-auto overscroll-contain rounded-2xl border border-edge/10 bg-inset no-scrollbar">
                   {isMerchantTransactionsLoading ? (
-                    <div className="px-4 py-6 text-center text-sm text-slate-400">載入中...</div>
+                    <div className="px-4 py-6 text-center text-sm text-meta">載入中...</div>
                   ) : merchantTransactions.length > 0 ? (
                     merchantTransactions.map((tx) => (
                       <TransactionItem
@@ -473,7 +473,7 @@ const MerchantManagementSection: React.FC<MerchantManagementSectionProps> = ({
                       />
                     ))
                   ) : (
-                    <div className="px-4 py-6 text-center text-sm text-slate-400">目前沒有符合這個商家的交易。</div>
+                    <div className="px-4 py-6 text-center text-sm text-meta">目前沒有符合這個商家的交易。</div>
                   )}
                 </div>
               </div>

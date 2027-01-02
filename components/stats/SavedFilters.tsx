@@ -54,13 +54,13 @@ export function SavedFilters({ current, categoryName, apply }: Props) {
   }
 
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-2 text-xs font-bold text-gray-300">
-      <legend className="text-gray-400">常用篩選</legend>
+    <fieldset disabled={busy} className="min-w-0 space-y-2 text-xs font-bold text-label">
+      <legend className="text-caption">常用篩選</legend>
       <div className="flex items-center gap-2">
         <input aria-label="篩選名稱" value={name} onChange={event => setName(event.target.value)}
-          className="min-w-0 flex-1 rounded-xl bg-white/5 px-2 py-1 text-base"
+          className="min-w-0 flex-1 rounded-xl bg-tint/5 px-2 py-1 text-base"
           placeholder={fallback || '名稱（選填）'} />
-        <button type="button" className="py-2 text-cyan-200 disabled:opacity-40"
+        <button type="button" className="py-2 text-link disabled:opacity-40"
           disabled={!hasConditions(target)} onClick={save}>{editing ? '確認改名' : '儲存目前'}</button>
         {editing && <button type="button" onClick={() => edit(null)}>取消</button>}
       </div>
@@ -68,10 +68,10 @@ export function SavedFilters({ current, categoryName, apply }: Props) {
       <div className="max-h-36 overflow-y-auto">
         {rows.map(row => (
           <div key={row.id} className="flex items-center gap-3">
-            <button type="button" className="min-w-0 flex-1 break-all py-2 text-left text-cyan-200"
+            <button type="button" className="min-w-0 flex-1 break-all py-2 text-left text-link"
               onClick={() => apply(row)}>{row.name}</button>
             <button type="button" className="py-2" onClick={() => edit(row)}>改名</button>
-            <button type="button" className="py-2 text-rose-300" onClick={() => {
+            <button type="button" className="py-2 text-rose-300 light:text-negative" onClick={() => {
               if (window.confirm(`刪除常用篩選「${row.name}」？`)) {
                 void write(items => items.filter(item => item.id !== row.id));
               }
