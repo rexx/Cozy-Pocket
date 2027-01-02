@@ -3,6 +3,8 @@ import { db } from '../db';
 import { formatReadableDateTime, toEpochSeconds } from '../time';
 import type { PullReportEntry, Transaction } from '../types';
 
+export const activeTransactions = (rows: Transaction[]) => rows.filter(row => !row.deleted);
+
 const fields = {
   merchant: '商家', name: '名稱', amount: '金額', currency: '幣別',
   timestamp: '日期時間', tags: 'Tag', note: '備註', paymentMethod: '付款方式',
@@ -39,7 +41,7 @@ export function reportHistory(entry: PullReportEntry): ReportHistory | undefined
 // Serialize competing tabs. Sync acknowledgments may change local status without
 // invalidating an edit, but even a same-version business change invalidates it.
 export function matchesRevision(current: Transaction | undefined, expected: Transaction): boolean {
-  return !!current && current.id === expected.id && current.version === expected.version &&
+  return !!current && !current.deleted && current.id === expected.id && current.version === expected.version &&
     current.updatedAt === expected.updatedAt && keys.every(k => current[k] === expected[k]);
 }
 
@@ -47,7 +49,12 @@ export function deleteRevision(expected: Transaction, config?: Credentials) {
   return db.transaction('rw', db.transactions, db.settings, async () => {
     if (config && !sameCredentials(config, await readCredentials())) throw new SyncConfigChanged();
     if (!matchesRevision(await db.transactions.get(expected.id), expected)) return false;
-    await db.transactions.delete(expected.id);
+    const version = (expected.version || 1) + 1;
+    const updatedAt = Math.max(Date.now(), (expected.updatedAt || 0) + 1);
+    if (!Number.isSafeInteger(version) || version < 1 || !Number.isSafeInteger(updatedAt)) return false;
+    await db.transactions.update(expected.id, {
+      deleted: 'DELETE', syncStatus: 'pending', lastSyncError: undefined, version, updatedAt,
+    });
     return true;
   });
 }

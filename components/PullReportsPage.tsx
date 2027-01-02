@@ -56,6 +56,7 @@ const REASON_LABELS: Record<PullReportEntry['reason'], string> = {
   content_mismatch: '同版內容不同，雲端為準',
   invalid_cloud_item: '雲端資料格式不合法',
   deleted_during_pull: '拉取期間已刪除',
+  tombstone: '同步刪除',
   year_conflict: '跨年度版本衝突',
   local_write_failed: '本地寫入失敗',
   push_back_failed: '回推雲端失敗',

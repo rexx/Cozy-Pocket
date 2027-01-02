@@ -1,4 +1,8 @@
 import 'fake-indexeddb/auto';
+// Keep transport race barriers on data requests. syncProtocol.test covers negotiation.
+vi.mock('../services/syncProtocol', async importOriginal => ({
+  ...await importOriginal(), protocolError: async () => undefined,
+}));
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { db } from '../db';
 import { pullTransactionsFromCloud, syncCreateItems } from '../services/cloudSyncService';
@@ -16,7 +20,7 @@ const nextUrl = 'https://new.invalid';
 const file = (apiUrl, token = 'new') => ({ schemaVersion: 1, settings: [
   { key: 'syncApiUrl', value: apiUrl }, { key: 'syncToken', value: token },
 ] });
-const ack = items => Response.json({
+const ack = items => Response.json({ protocolVersion: 2,
   status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })),
 });
 
@@ -78,11 +82,11 @@ test.each(['delete', 'move', 'same-year', 'delete-ABA'])('in-flight yearly pull 
     await restoreSettingsBackup(file(nextUrl));
     await restoreSettingsBackup(file(url, 'old'));
   }
-  reply.resolve(Response.json({status:'success', items:[old]}));
+  reply.resolve(Response.json({ protocolVersion: 2,status:'success', items:[old]}));
   if (change === 'delete-ABA') {
     await expect(run).rejects.toThrow(/同步設定已變更/);
     expect(await db.pullReports.count()).toBe(0);
-    expect(await db.transactions.get(old.id)).toBeUndefined();
+    expect(await db.transactions.get(old.id)).toMatchObject({deleted:'DELETE',syncStatus:'pending'});
     return;
   }
   const { report } = await run;
@@ -92,12 +96,16 @@ test.each(['delete', 'move', 'same-year', 'delete-ABA'])('in-flight yearly pull 
     expect(fetch).toHaveBeenCalledTimes(2);
     return;
   }
-  if (change === 'delete') expect(current).toBeUndefined();
+  if (change === 'delete') {
+    expect(current).toMatchObject({deleted:'DELETE',syncStatus:'synced'});
+    expect(report.entries[0].reason).toBe('tombstone');
+    return;
+  }
   else expect(current).toMatchObject({amount:999, version:13, timestamp:1720000020, syncStatus:'pending'});
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(reportHistory(report.entries[0])).toBeUndefined();
   expect(report.entries).toMatchObject([{transactionId:old.id, action:'failed',
-    reason: change === 'delete' ? 'deleted_during_pull' : 'year_conflict'}]);
+    reason: 'year_conflict'}]);
 });
 
 test('URL-only restore never forwards an in-flight row with the old token', async () => {
@@ -138,7 +146,7 @@ test('annual mock covers all fields and both empty directions without leaking fi
   const edited = await saveRevision(latest, before);
   expect(await syncCreateItems([edited])).toEqual([]);
   expect(fetch).not.toHaveBeenCalled();
-  fetch.mockResolvedValueOnce(Response.json({ status: 'success', items: [] }));
+  fetch.mockResolvedValueOnce(Response.json({ protocolVersion: 2, status: 'success', items: [] }));
   await pullTransactionsFromCloud('2025');
   expect(fetch).toHaveBeenCalledTimes(1);
   expect((await db.transactions.get(after.id)).syncStatus).toBe('pending');
@@ -192,4 +200,64 @@ test('a deletion after mock seeding and before merge wins even on the first pull
     expect(report.entries.find(e => e.transactionId === id)?.reason).toBe('deleted_during_pull');
     expect(await db.transactions.get(id)).toBeUndefined();
   } finally { spy.mockRestore(); }
+});
+
+test.each([1, 7, 99])('cloud deletion v%i survives stale duplicates, year moves, edits and repeat pulls', async version => {
+  const local = { ...pending, version: 7, timestamp: 1720000020, amount: 88 };
+  const marker = { ...pending, version, deleted: 'DELETE' };
+  await db.transactions.put(local);
+  fetch.mockResolvedValueOnce(Response.json({ protocolVersion: 2, status: 'success', items: [marker, pending] }))
+    .mockResolvedValueOnce(Response.json({ protocolVersion: 2, status: 'success', items: [marker] }));
+  const first = await pullTransactionsFromCloud('2023');
+  expect(first.report.entries[0].reason).toBe('tombstone');
+  const deleted = await db.transactions.get(local.id);
+  expect(deleted).toMatchObject({ amount: 88, deleted: 'DELETE', syncStatus: 'synced' });
+  expect(await saveRevision(local, pending)).toBeNull();
+  expect(await saveRevision(deleted, pending)).toBeNull();
+  expect((await pullTransactionsFromCloud('2024')).report.summary.unchanged).toBe(1);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const backup = await buildSettingsBackup({});
+  await restoreSettingsBackup(backup);
+  expect(await db.transactions.get(local.id)).toEqual(deleted);
+  expect((await db.pullReports.get(first.report.id)).entries[0].after.deleted).toBe('DELETE');
+});
+
+test.each([[], [{...pending, deleted: true}], [{...pending, deleted: 'DELETE', version: 0}],
+  [{...pending, deleted: 'DELETE', updatedAt: 1700000040}], undefined].map(items => [items]))(
+  'absent, malformed or partial response cannot delete %j', async items => {
+    await db.transactions.put(pending);
+    fetch.mockResolvedValueOnce(Response.json({ protocolVersion: 2, status: 'success', items }))
+      .mockResolvedValueOnce(ack([pending]));
+    await pullTransactionsFromCloud('2023');
+    expect(await db.transactions.get(pending.id)).toMatchObject({ amount: pending.amount });
+    expect((await db.transactions.get(pending.id)).deleted).toBeUndefined();
+  });
+
+test('live ACK loses to offline delete, old GAS and missing ACK remain retryable', async () => {
+  await db.transactions.put(pending);
+  const sent = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  fetch.mockImplementationOnce(() => { sent.resolve(); return reply.promise; });
+  const run = syncCreateItems([pending]);
+  await sent.promise;
+  vi.stubGlobal('navigator', { onLine: false });
+  await deleteRevision(pending);
+  reply.resolve(ack([pending]));
+  await run;
+  const deleted = await db.transactions.get(pending.id);
+  expect(deleted).toMatchObject({ deleted: 'DELETE', version: 2, syncStatus: 'pending' });
+  expect(deleted.updatedAt).toBeGreaterThan(pending.updatedAt);
+  vi.stubGlobal('navigator', { onLine: true });
+  for (const response of [{ status: 'error' }, { status: 'success', results: [] }]) {
+    fetch.mockResolvedValueOnce(Response.json(response));
+    await syncCreateItems([deleted]);
+    expect((await db.transactions.get(pending.id)).syncStatus).toBe('error');
+  }
+  fetch.mockResolvedValueOnce(ack([deleted]));
+  await syncCreateItems([deleted]);
+  const payload = JSON.parse(fetch.mock.lastCall[1].body.get('payload'));
+  expect(payload.action).toBe('createV2');
+  expect(payload.items[0].deleted).toBe('DELETE');
+  expect(payload.items[0]).not.toHaveProperty('syncStatus');
+  expect((await db.transactions.get(pending.id)).syncStatus).toBe('synced');
 });

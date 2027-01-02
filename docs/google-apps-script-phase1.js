@@ -1,8 +1,8 @@
 /**
  * Cozy Pocket - Google Apps Script (Phase 1)
- * - action: "create" (upsert by id)
- * - action: "get" (fetch by year for manual year sync)
- * - payload: { token, action, items?: Transaction[], year?: string }
+ * - action: "createV2" (upsert by id)
+ * - action: "getV2" (fetch by year for manual year sync)
+ * - payload: { token, protocolVersion: 2, action, items?: Transaction[], year?: string }
  * - response: 200-wrapping JSON with per-item results or fetched items
  *
  * Setup:
@@ -29,6 +29,7 @@ const SHEET_HEADERS = [
   'tags',
   'updatedAt',
   'version',
+  'deleted',
 ];
 
 const SHEET_COLUMN = SHEET_HEADERS.reduce((columns, name, index) => {
@@ -50,27 +51,47 @@ function doPost(e) {
       return json({ status: 'unauthorized' });
     }
 
+    if (body.action === 'capabilities') {
+      return json({ status: 'success', protocolVersion: 2, softDelete: true });
+    }
+    if (body.protocolVersion !== 2 || !['createV2', 'getV2'].includes(body.action)) {
+      return json({ status: 'error', message: 'Update Cozy Pocket App to protocol v2' });
+    }
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (body.action === 'create') {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      return dispatch(ss, body);
+    } finally {
+      try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+    }
+  } catch (err) {
+    return json({ status: 'error', message: String(err && err.message ? err.message : err) });
+  }
+}
+
+function dispatch(ss, body) {
+  try {
+    if (body.action === 'createV2') {
       const items = Array.isArray(body.items) ? body.items : [];
       if (items.length === 0) {
         return json({ status: 'error', message: 'items is required and must be a non-empty array' });
       }
 
       const results = processCreateItems(ss, items);
-      return json({ status: 'success', results: results });
+      return json({ status: 'success', protocolVersion: 2, results: results });
     }
 
-    if (body.action === 'get') {
+    if (body.action === 'getV2') {
       const year = String(body.year || '').trim();
       if (!year) {
         return json({ status: 'error', message: 'year is required for action=get' });
       }
 
-      return json({ status: 'success', year: year, items: processGetItems(ss, year) });
+      return json({ status: 'success', protocolVersion: 2, year: year, items: processGetItems(ss, year) });
     }
 
-    return json({ status: 'error', message: 'Invalid action. Supported actions: create, get.' });
+    return json({ status: 'error', message: 'Invalid action. Supported actions: capabilities, createV2, getV2.' });
   } catch (err) {
     return json({ status: 'error', message: String(err && err.message ? err.message : err) });
   }
@@ -96,7 +117,16 @@ function parseRequestBody(e) {
 
 function processCreateItems(ss, items) {
   const results = [];
-  const yearState = {};
+  const yearState = Object.create(null);
+  const copies = new Map();
+  const seen = new Set();
+  for (const sheet of yearSheets(ss)) {
+    const records = loadRecordMap(sheet);
+    for (const id of Object.keys(records)) {
+      if (!copies.has(id)) copies.set(id, []);
+      copies.get(id).push({ sheet, ...records[id] });
+    }
+  }
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i] || {};
@@ -107,7 +137,26 @@ function processCreateItems(ss, items) {
     }
 
     try {
+      if (seen.has(id)) throw Error('Duplicate request ID');
+      seen.add(id);
+      const deleted = marker(item.deleted, item.version, item.updatedAt);
+      const matches = copies.get(id) || [];
+      if (deleted && matches.length) {
+        // Never rewrite the original values (including literal text) on deletion.
+        for (const record of matches) {
+          if (record.deleted) continue;
+          const updatedAt = Math.max(item.updatedAt, record.updatedAt + 1);
+          const version = Math.max(item.version, record.version + 1);
+          marker(deleted, version, updatedAt);
+          record.sheet.getRange(record.row, SHEET_COLUMN.updatedAt + 1, 1, 3)
+            .setValues([[updatedAt, version, deleted]]);
+        }
+        results.push({ id, status: 'success', message: 'Deleted' });
+        continue;
+      }
+      if (matches.some(record => record.deleted)) throw Error('Deleted ID: pull to reconcile');
       const year = deriveYear(item);
+      if (!/^\d{4}$/.test(year)) throw Error('Unsupported year');
       if (!yearState[year]) {
         const sheet = getOrCreateYearSheet(ss, year);
         yearState[year] = {
@@ -142,7 +191,11 @@ function processCreateItems(ss, items) {
         String(item.tags || ''),
         incomingUpdatedAt,
         incomingVersion,
+        deleted,
       ];
+      if (id.startsWith('=') || (deleted && row.some(value => typeof value === 'string' && value.startsWith('=')))) {
+        throw Error('Unsafe formula in new tombstone');
+      }
 
       const existing = state.recordMap[id];
       if (!existing) {
@@ -194,7 +247,8 @@ function processCreateItems(ss, items) {
 
     try {
       state.rowsToUpdate.forEach(function (entry) {
-        state.sheet.getRange(entry.row, 1, 1, SHEET_HEADERS.length).setValues([entry.values]);
+        state.sheet.getRange(entry.row, 1, 1, SHEET_COLUMN.deleted)
+          .setValues([entry.values.slice(0, SHEET_COLUMN.deleted)]);
       });
     } catch (err) {
       markBatchFailure(results, state.updateItemIds, 'Update failed', year, err);
@@ -205,6 +259,7 @@ function processCreateItems(ss, items) {
     try {
       const startRow = state.sheet.getLastRow() + 1;
       const range = state.sheet.getRange(startRow, 1, state.rowsToAppend.length, SHEET_HEADERS.length);
+      state.sheet.getRange(startRow, 1, state.rowsToAppend.length, 1).setNumberFormat('@');
       range.setValues(state.rowsToAppend);
     } catch (err) {
       markBatchFailure(results, state.appendItemIds, 'Append failed', year, err);
@@ -239,15 +294,24 @@ function deriveYear(item) {
 
 function getOrCreateYearSheet(ss, year) {
   let sheet = ss.getSheetByName(year);
+  if (sheet && sheet.getMaxColumns() < SHEET_HEADERS.length) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), SHEET_HEADERS.length - sheet.getMaxColumns());
+  }
   if (!sheet) {
     sheet = ss.insertSheet(year);
     sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]);
   } else if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]);
   } else {
+    const markerColumn = sheet.getRange(1, SHEET_COLUMN.deleted + 1, sheet.getLastRow(), 1);
+    if (markerColumn.getFormulas().some(row => row[0])) throw Error('Deletion marker must be literal');
     const headerValues = sheet.getRange(1, 1, 1, SHEET_HEADERS.length).getValues()[0];
     for (let i = 0; i < SHEET_HEADERS.length; i++) {
       if (String(headerValues[i] || '').trim() !== SHEET_HEADERS[i]) {
+        if (i !== SHEET_COLUMN.deleted || headerValues[i] !== '' || (sheet.getLastRow() > 1 &&
+            sheet.getRange(2, i + 1, sheet.getLastRow() - 1, 1).getValues().some(row => row[0] !== ''))) {
+          throw Error('Unexpected year tab columns');
+        }
         sheet.getRange(1, i + 1).setValue(SHEET_HEADERS[i]);
       }
     }
@@ -256,7 +320,7 @@ function getOrCreateYearSheet(ss, year) {
 }
 
 function loadRecordMap(sheet) {
-  const map = {};
+  const map = Object.create(null);
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return map;
 
@@ -265,7 +329,9 @@ function loadRecordMap(sheet) {
     const row = values[i];
     const id = String(row[SHEET_COLUMN.id] || '').trim();
     if (!id) continue;
+    if (map[id]) throw Error('Duplicate ID on year tab');
     map[id] = {
+      deleted: marker(row[SHEET_COLUMN.deleted], row[SHEET_COLUMN.version], row[SHEET_COLUMN.updatedAt]),
       row: i + 2,
       appendIndex: -1,
       updatedAt: toNumber(row[SHEET_COLUMN.updatedAt], 0),
@@ -275,8 +341,30 @@ function loadRecordMap(sheet) {
   return map;
 }
 
+function marker(value, version, updatedAt) {
+  if (value === '' || value === undefined) return '';
+  if (value !== 'DELETE' || !Number.isSafeInteger(version) || version < 1 ||
+      !Number.isSafeInteger(updatedAt) || updatedAt < 1e12) throw Error('Invalid deletion marker or revision');
+  return value;
+}
+
+function yearSheets(ss) {
+  return ss.getSheets().filter(sheet => /^\d{4}$/.test(sheet.getName()) && sheet.getLastRow())
+    .map(sheet => getOrCreateYearSheet(ss, sheet.getName()));
+}
+
+// A moved transaction can have a different year on another device.
 function processGetItems(ss, year) {
-  const sheet = ss.getSheetByName(year);
+  const items = new Map();
+  for (const sheet of yearSheets(ss)) {
+    for (const item of readItems(sheet)) {
+      if (item.deleted || (sheet.getName() === year && !items.get(item.id)?.deleted)) items.set(item.id, item);
+    }
+  }
+  return Array.from(items.values());
+}
+
+function readItems(sheet) {
   if (!sheet || sheet.getLastRow() <= 1) {
     return [];
   }
@@ -284,6 +372,7 @@ function processGetItems(ss, year) {
   const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, SHEET_HEADERS.length).getValues();
   return values.map(function (row) {
     return {
+      deleted: marker(row[SHEET_COLUMN.deleted], row[SHEET_COLUMN.version], row[SHEET_COLUMN.updatedAt]),
       id: String(row[SHEET_COLUMN.id] || '').trim(),
       type: String(row[SHEET_COLUMN.type] || ''),
       amount: Number(row[SHEET_COLUMN.amount] || 0),

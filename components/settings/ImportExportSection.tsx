@@ -248,11 +248,14 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       return;
     }
 
+    const deletions = importPreview.transactions.filter(tx => tx.deleted).length;
+    if (deletions && (!await confirmAction({ title: '同步刪除？', text: deletions + ' 筆刪除標記將永久生效並同步至雲端。', confirmButtonText: '繼續', cancelButtonText: '取消', tone: 'danger' }) || signal.aborted)) return;
+
     if (mode === 'overwrite') {
       if (importPreview.invalidRows) return;
       const firstConfirm = await confirmAction({
         title: '覆蓋匯入資料？',
-        text: `將覆蓋目前所有資料，並匯入 ${importPreview.validRows} 筆。確定要繼續嗎？`,
+        text: `保留刪除標記，覆蓋其他資料，並匯入 ${importPreview.validRows} 筆。確定要繼續嗎？`,
         confirmButtonText: '繼續',
         cancelButtonText: '取消',
         tone: 'danger',
@@ -260,7 +263,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
       if (signal.aborted || !firstConfirm) return;
       const secondConfirm = await confirmAction({
         title: '再次確認覆蓋匯入',
-        text: '此操作會先清空現有資料，且無法復原。確定要「完全覆蓋」嗎？',
+        text: '此操作會保留刪除標記並清空其他資料，且無法復原。確定要「完全覆蓋」嗎？',
         confirmButtonText: '完全覆蓋',
         cancelButtonText: '取消',
         tone: 'danger',
@@ -275,7 +278,7 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
     if (hasDuplicateOverwriteRisk) {
       const duplicateConfirm = await confirmAction({
         title: '偵測到重複 ID',
-        text: `既有 ${importPreview.duplicateWithExistingCount} 筆、檔案內 ${importPreview.duplicateInFileCount} 筆，這些資料會被覆蓋。確定要匯入嗎？`,
+        text: `既有 ${importPreview.duplicateWithExistingCount} 筆、檔案內 ${importPreview.duplicateInFileCount} 筆，刪除標記優先，其他資料會被覆蓋。確定要匯入嗎？`,
         confirmButtonText: '仍要匯入',
         cancelButtonText: '取消',
       });
@@ -284,8 +287,8 @@ const ImportExportSection: React.FC<ImportExportSectionProps> = ({
     const { validRows, invalidRows, duplicateInFileCount, duplicateWithExistingCount } = importPreview;
     const details = [
       invalidRows && `略過 ${invalidRows} 筆格式不符`,
-      duplicateWithExistingCount && `覆蓋既有 ${duplicateWithExistingCount} 個 ID`,
-      duplicateInFileCount && `檔案內 ${duplicateInFileCount} 個重複 ID 以最後一列為準`,
+      duplicateWithExistingCount && `與既有資料重複 ${duplicateWithExistingCount} 個 ID，刪除標記優先`,
+      duplicateInFileCount && `檔案內 ${duplicateInFileCount} 個重複 ID 優先保留刪除標記，否則以最後一列為準`,
     ].filter(Boolean).join('，');
     const summary = `有效 ${validRows} 列，寫入 ${new Set(importPreview.transactions.map(tx => tx.id)).size} 筆${details ? '，' + details : ''}`;
     const finalConfirm = await confirmAction({

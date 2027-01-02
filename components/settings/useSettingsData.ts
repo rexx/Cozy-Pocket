@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { channel, staging, preview, mockConfig, testSheetConfig } from '../../channel';
 import type { SyncOutcome } from '../../types';
-import { readCredentials, saveCredentials, type Credentials } from '../../services/syncCredentialsService';
+import { sameCredentials, SyncConfigChanged, readCredentials, saveCredentials, type Credentials } from '../../services/syncCredentialsService';
+import { protocolError } from '../../services/syncProtocol';
+import { isOffline } from '../../services/networkService';
 import { db } from '../../db';
 import { GEMINI_API_KEY_SETTING_KEY, getGeminiApiKey } from '../../preferences';
 
@@ -82,6 +84,12 @@ export const useSettingsData = (onDataChange: () => void, onNotify: (message: st
     onDataChange();
     if (!staging && (!next.apiUrl || !next.token)) {
       return { total: 0, failed: 0, skippedOffline: false };
+    }
+    if (!isOffline()) {
+      const saved = savedCredentials.current;
+      const error = await protocolError(saved);
+      if (!sameCredentials(saved, await readCredentials())) throw new SyncConfigChanged();
+      if (error) throw Error('設定已儲存，' + error);
     }
     return onTriggerSync('同步設定後立即同步');
   };

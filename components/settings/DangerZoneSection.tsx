@@ -20,7 +20,7 @@ interface DangerZoneSectionProps {
   onResetLocalData: () => Promise<void>;
   onInsertExamples: () => Promise<number>;
   onPreviewDeleteExamples: () => Promise<Transaction[]>;
-  onDeleteExamples: (ids: string[]) => Promise<number>;
+  onDeleteExamples: (rows: Transaction[]) => Promise<number>;
   onDataChange: () => void;
   onNotify: (message: string) => void;
 }
@@ -144,7 +144,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
     `;
 
     const confirmed = await confirmAction({
-      title: '刪除範例資料？',
+      title: '同步刪除範例資料？無法復原',
       html: previewHtml,
       confirmButtonText: '刪除範例',
       cancelButtonText: '取消',
@@ -153,7 +153,7 @@ const DangerZoneSection: React.FC<DangerZoneSectionProps> = ({
     if (!confirmed) return;
 
     try {
-      const removed = await onDeleteExamples(candidates.map((tx) => tx.id));
+      const removed = await onDeleteExamples(candidates);
       onDataChange();
       if (removed === 0) {
         onNotify('沒有可刪除的範例資料');

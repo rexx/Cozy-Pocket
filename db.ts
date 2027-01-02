@@ -25,6 +25,9 @@ export class CozyPocketDB extends Dexie {
       settings: 'key',
       pullReports: 'id, createdAt, year, status',
     });
+    this.version(3).stores({
+      transactions: '++id, timestamp, categoryId, type, currency, deleted',
+    });
   }
 }
 

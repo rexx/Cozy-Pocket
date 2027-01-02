@@ -681,7 +681,7 @@ const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (isEditing && onDelete && editingTransaction) {
       const confirmed = await confirmAction({
         title: '刪除這筆紀錄？',
-        text: '這筆交易會立即從本機資料中移除。',
+        text: '將保留原始資料並同步刪除，無法復原。',
         confirmButtonText: '刪除',
         cancelButtonText: '保留',
         tone: 'danger',

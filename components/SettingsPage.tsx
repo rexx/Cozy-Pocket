@@ -47,7 +47,7 @@ interface SettingsPageProps {
   onDataChange: () => void;
   onInsertExamples: () => Promise<number>;
   onPreviewDeleteExamples: () => Promise<Transaction[]>;
-  onDeleteExamples: (ids: string[]) => Promise<number>;
+  onDeleteExamples: (rows: Transaction[]) => Promise<number>;
   onTriggerSync: (label: string) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
   onOpenPullReports: (reportId?: string) => void;

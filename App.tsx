@@ -1,6 +1,6 @@
 import { readCredentials, SyncConfigChanged, type Credentials } from './services/syncCredentialsService';
 
-import { saveRevision, type ReportHistory, deleteRevision } from './services/transactionRevision';
+import { saveRevision, type ReportHistory, activeTransactions, deleteRevision } from './services/transactionRevision';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns';
@@ -42,7 +42,7 @@ const AddTransactionModal = React.lazy(() => import('./components/AddTransaction
 
 const SAMPLE_TRANSACTION_ID_PREFIX = 'sample-tx-';
 
-const isSampleTransaction = (tx: Transaction): boolean => tx.id.startsWith(SAMPLE_TRANSACTION_ID_PREFIX);
+const isSampleTransaction = (tx: Transaction): boolean => !tx.deleted && tx.id.startsWith(SAMPLE_TRANSACTION_ID_PREFIX);
 
 const ErrorDisplay: React.FC<{ enabled: boolean, errors: string[], onClear: () => void }> = ({ enabled, errors, onClear }) => {
   if (!enabled || errors.length === 0) return null;
@@ -152,7 +152,8 @@ const App: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarViewMode, setCalendarViewMode] = useState<CalendarViewMode>(DEFAULT_HOME_CALENDAR_VIEW_MODE);
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [records, setRecords] = useState<Transaction[]>([]);
+  const transactions = useMemo(() => activeTransactions(records), [records]);
   const [pullReports, setPullReports] = useState<PullReport[]>([]);
   const [focusedPullReportId, setFocusedPullReportId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -224,7 +225,7 @@ const App: React.FC = () => {
         db.transactions.toArray(),
         db.pullReports.orderBy('createdAt').reverse().toArray(),
       ]);
-      setTransactions(allTransactions);
+      setRecords(allTransactions);
       setPullReports(allPullReports);
       const [snapshot, credentials] = await Promise.all([readPreferences(), readCredentials()]);
       setPreferences(snapshot);
@@ -256,7 +257,7 @@ const App: React.FC = () => {
     try {
       const examples = buildExampleTransactions();
       await db.transactions.bulkAdd(examples);
-      setTransactions(prev => [...examples, ...prev]);
+      setRecords(prev => [...examples, ...prev]);
 
       void (async () => {
         if (isOffline()) {
@@ -287,18 +288,27 @@ const App: React.FC = () => {
     }
   };
 
-  const deleteSampleTransactions = async (ids: string[]): Promise<number> => {
+  const deleteSampleTransactions = async (rows: Transaction[]): Promise<number> => {
     try {
-      const sampleIds = ids.filter(id => id.startsWith(SAMPLE_TRANSACTION_ID_PREFIX));
-      if (sampleIds.length === 0) return 0;
-      const existing = await db.transactions.bulkGet(sampleIds);
-      const existingIds = existing
-        .filter((tx): tx is Transaction => Boolean(tx) && isSampleTransaction(tx as Transaction))
-        .map(tx => tx.id);
-      if (existingIds.length === 0) return 0;
-      await db.transactions.bulkDelete(existingIds);
-      setTransactions(prev => prev.filter(t => !existingIds.includes(t.id)));
-      return existingIds.length;
+      const samples = rows.filter(isSampleTransaction);
+      if (samples.length === 0) return 0;
+      const { deleted, config } = await db.transaction('rw', db.transactions, db.settings, async () => {
+        const ids: string[] = [];
+        for (const row of samples) {
+          if (await deleteRevision(row)) ids.push(row.id);
+        }
+        const rows = await db.transactions.bulkGet(ids);
+        return { deleted: rows.filter((tx): tx is Transaction => !!tx?.deleted), config: await readCredentials() };
+      });
+      await refreshData();
+      if (deleted.length && !isOffline() && config.apiUrl && config.token) {
+        void syncCreateItems(deleted, undefined, config).then(results => {
+          const block = results.find(r => r.blocked);
+          if (block?.message) showToast(block.message);
+          return refreshData();
+        }).catch(() => showToast('刪除已保留，請稍後重新同步'));
+      }
+      return deleted.length;
     } catch (err: any) {
       setCapturedErrors(prev => [...prev, `Delete Sample Error: ${err.message}`]);
       throw err;
@@ -323,7 +333,7 @@ const App: React.FC = () => {
     const initData = async () => {
       try {
         const count = await db.transactions.count();
-        if (count > 0) {
+        if (count > 0) await db.transaction('rw', db.transactions, async () => {
           const existing = await db.transactions.toArray();
           const normalized = existing.map(normalizeTransactionTime);
           const hasChanged = normalized.some((tx, idx) => (
@@ -333,7 +343,7 @@ const App: React.FC = () => {
           if (hasChanged) {
             await db.transactions.bulkPut(normalized);
           }
-        }
+        });
         await migrateLegacyLocalStoragePreferences();
         await initializePreferences();
         const [calendarViewModeSetting, excludedSubCategoryKeysSetting] = await Promise.all([
@@ -434,6 +444,8 @@ const App: React.FC = () => {
     }
 
     const results = await runSyncWithProgress(label, (onProgress) => syncPendingTransactions(onProgress));
+    const block = results.find(r => r.blocked);
+    if (block?.message) showToast(block.message);
     const summary = buildSyncFailureDetail(results, 'Pending sync failed');
     const failed = results.filter((r) => r.status === 'error');
     if (summary) {
@@ -443,7 +455,7 @@ const App: React.FC = () => {
       await refreshData();
     }
     return { total: results.length, failed: failed.length, skippedOffline: false };
-  }, [refreshData, runSyncWithProgress]);
+  }, [refreshData, runSyncWithProgress, showToast]);
 
   const handleSyncNow = async () => {
     // Both buttons can fire before React renders or the first progress event arrives.
@@ -584,7 +596,7 @@ const App: React.FC = () => {
           syncStatus: 'pending'
         } as Transaction;
         await db.transactions.add(transaction);
-        setTransactions(prev => [transaction, ...prev]);
+        setRecords(prev => [transaction, ...prev]);
         selectTransactionDate(transaction);
         showToast('已儲存新紀錄');
 
@@ -595,7 +607,8 @@ const App: React.FC = () => {
         const results = await runSyncWithProgress('同步新交易', (onProgress) => syncCreateItems([transaction], onProgress));
         const failed = results.find(r => r.id === transaction.id && r.status === 'error');
         if (failed) {
-            setCapturedErrors(prev => [...prev, `Sync Error [${transaction.id}]: ${failed.message || 'Create sync failed'}`]);
+          if (failed.blocked && failed.message) showToast(failed.message);
+          setCapturedErrors(prev => [...prev, `Sync Error [${transaction.id}]: ${failed.message || 'Create sync failed'}`]);
         }
         await refreshData();
       })();
@@ -619,7 +632,7 @@ const App: React.FC = () => {
         showToast('交易已變更或已刪除，請先檢查最新交易');
         return false;
       }
-      setTransactions(prev => prev.map(t => t.id === merged.id ? merged : t));
+      setRecords(prev => prev.map(t => t.id === merged.id ? merged : t));
       selectTransactionDate(merged);
       clearEditingTransaction();
       showToast('已儲存修改');
@@ -631,6 +644,7 @@ const App: React.FC = () => {
         const results = await runSyncWithProgress('同步更新交易', (onProgress) => syncCreateItems([merged], onProgress, expectedConfig));
         const failed = results.find(r => r.id === merged.id && r.status === 'error');
         if (failed) {
+          if (failed.blocked && failed.message) showToast(failed.message);
           setCapturedErrors(prev => [...prev, `Sync Error [${merged.id}]: ${failed.message || 'Update sync failed'}`]);
         }
         await refreshData();
@@ -650,7 +664,7 @@ const App: React.FC = () => {
     try {
       const [latest, config] = await db.transaction('r', db.transactions, db.settings,
         () => Promise.all([db.transactions.get(id), readCredentials()]));
-      if (latest) handleEditItem(latest, { history, config });
+      if (latest && !latest.deleted) handleEditItem(latest, { history, config });
       else showToast('此筆交易已不存在');
     } catch {
       showToast('無法讀取本機交易');
@@ -665,7 +679,8 @@ const App: React.FC = () => {
         await refreshData();
         return;
       }
-      setTransactions(prev => prev.filter(t => t.id !== id));
+      await refreshData();
+      void retrySyncTransaction(id);
       clearEditingTransaction();
       showToast('已刪除紀錄');
     } catch (err: any) {
@@ -690,6 +705,7 @@ const App: React.FC = () => {
       const results = await runSyncWithProgress('重新上傳交易', (onProgress) => syncCreateItems([transaction], onProgress, reportContext?.config));
       const failed = results.find((result) => result.id === id && result.status === 'error');
       if (failed) {
+        if (failed.blocked && failed.message) showToast(failed.message);
         if (reportContext && failed.message === new SyncConfigChanged().message) showToast(failed.message);
         setCapturedErrors(prev => [...prev, `Retry Sync Error [${id}]: ${failed.message || 'Retry sync failed'}`]);
       } else if (results.some(result => result.id === id)) {
@@ -725,7 +741,7 @@ const App: React.FC = () => {
       const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
-      setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
+      setRecords((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
 
       // triggerPendingSync reports the offline skip itself, and a skipped pass
       // leaves nothing new in Dexie to reload.
@@ -749,7 +765,7 @@ const App: React.FC = () => {
       const transactionsToPersist = await commitManagementChange(reviewed);
 
       const updatedById = new Map(transactionsToPersist.map((tx) => [tx.id, tx]));
-      setTransactions((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
+      setRecords((prev) => prev.map((tx) => updatedById.get(tx.id) || tx));
 
       // triggerPendingSync reports the offline skip itself, and a skipped pass
       // leaves nothing new in Dexie to reload.
@@ -968,13 +984,13 @@ const App: React.FC = () => {
         {toast && <Toast {...toast} />}
         <LazyPanel key="SyncStatusPage" onClose={closeSyncStatusPage}>
           <SyncStatusPage
-            transactions={transactions}
+            transactions={records.map(tx => tx.deleted ? { ...tx, name: '已刪除 ' + tx.name } : tx)}
             onClose={closeSyncStatusPage}
             onSyncNow={handleSyncNow}
             isSyncing={isManualSyncing || syncProgressUI.visible}
             isOffline={isOfflineMode}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
-            onTransactionClick={handleEditItem}
+            onTransactionClick={tx => tx.deleted ? showToast('已刪除紀錄') : handleEditItem(tx)}
           />
         </LazyPanel>
         {transactionModal}

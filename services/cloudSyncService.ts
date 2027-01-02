@@ -10,6 +10,7 @@ import {
   Transaction,
 } from '../types';
 import { formatReadableDateTime, toEpochMillis, toEpochSeconds } from '../time';
+import { protocolError, protocolVersion, upgradeMessage } from './syncProtocol';
 import { isOffline } from './networkService';
 
 type ResultStatus = 'success' | 'skipped' | 'error';
@@ -18,6 +19,7 @@ type PullApiItem = Record<string, unknown>;
 export interface SyncResultItem {
   id: string;
   status: ResultStatus;
+  blocked?: boolean;
   message?: string;
 }
 
@@ -34,12 +36,14 @@ export interface PullTransactionsResult {
 type SyncProgressCallback = (progress: SyncProgress) => void;
 
 interface SyncApiResponse {
+  protocolVersion?: number;
   status: 'success' | 'error' | 'unauthorized';
   message?: string;
   results?: SyncResultItem[];
 }
 
 interface PullApiResponse {
+  protocolVersion?: number;
   status: 'success' | 'error' | 'unauthorized';
   message?: string;
   year?: string;
@@ -126,6 +130,7 @@ const createEmptyPullSummary = (): PullReportSummary => ({
 
 const cloneTransactionSnapshot = (tx: Transaction): Transaction => ({
   id: tx.id,
+  ...(tx.deleted && { deleted: tx.deleted }),
   type: tx.type,
   amount: tx.amount,
   currency: tx.currency,
@@ -153,7 +158,8 @@ const updateUploadStatus = async (
   // Dexie modify counts matching keys even when the callback skips the write.
   let applied = false;
   await db.transactions.where('id').equals(sent.id).modify((current) => {
-    if (compareLocalAndCloud(current, sent) !== 'same') return false;
+    if (current.version !== sent.version || current.updatedAt !== sent.updatedAt ||
+        !hasSamePersistedPayload(current, sent)) return false;
     if (current.syncStatus === 'synced' && (skipSynced || syncStatus === 'error')) return false;
     current.syncStatus = syncStatus;
     current.lastSyncError = lastSyncError;
@@ -182,6 +188,7 @@ const staleResults = (items: Transaction[], error: unknown): SyncResultItem[] =>
 
 export const toPayloadItem = (tx: Transaction): SyncPayloadItem => ({
   id: tx.id,
+  ...(tx.deleted && { deleted: tx.deleted }),
   type: tx.type,
   amount: tx.amount,
   currency: tx.currency,
@@ -364,6 +371,13 @@ const syncCreateItemsToMock = (items: Transaction[]): SyncResultItem[] => {
       return { id: incoming.id, status: 'success' as const, message: 'Mock inserted' };
     }
 
+    if (existing.deleted) return { id: incoming.id, status: incoming.deleted ? 'success' as const : 'error' as const, message: 'Deleted' };
+    if (incoming.deleted) {
+      state.items[incoming.id] = { ...existing, deleted: 'DELETE',
+        version: Math.max(incoming.version, existing.version + 1),
+        updatedAt: Math.max(incoming.updatedAt, existing.updatedAt + 1) };
+      return { id: incoming.id, status: 'success' as const };
+    }
     const decision = resolveMockSyncDecision(existing, incoming);
     if (decision === 'update') {
       state.items[incoming.id] = incoming;
@@ -718,7 +732,7 @@ const prepareMockPullFixture = async (year: string, initialIds: Set<string>): Pr
   // Previously seeded rows missing locally were deleted. Keep the remote
   // copy intact, but do not reintroduce them on the next demo run.
   const items = Object.values(state.items).filter(item =>
-    isMockDemoTransactionId(item.id, year) && getItemYear(item) === year &&
+    (item.deleted && isMockDemoTransactionId(item.id)) || isMockDemoTransactionId(item.id, year) && getItemYear(item) === year &&
     (!seeded.has(item.id) || localIds.has(item.id) || initialIds.has(item.id)));
   for (const tx of [...cloudSeeds, ...localSeeds]) seeded.add(tx.id);
   state.seededDemoIds = [...seeded];
@@ -744,14 +758,17 @@ const normalizeResults = (
     }));
   }
 
-  const resultMap = new Map(resultsFromApi.map((r) => [r.id, r]));
+  const resultMap = new Map<string, SyncResultItem | undefined>();
+  for (const result of resultsFromApi) {
+    if (result?.id) resultMap.set(result.id, resultMap.has(result.id) ? undefined : result);
+  }
   return items.map((item) => {
     const found = resultMap.get(item.id);
-    if (!found) {
+    if (!found || !['success', 'skipped', 'error'].includes(found.status)) {
       return {
         id: item.id,
         status: 'error',
-        message: 'Missing item result in sync response',
+        message: 'Missing or invalid item result in sync response',
       };
     }
     return found;
@@ -790,7 +807,7 @@ const syncCreateItemsWithConfig = async (
   try {
     const payload = JSON.stringify({
       token: config.token,
-      action: 'create',
+      action: 'createV2', protocolVersion,
       items: items.map(toPayloadItem),
     });
 
@@ -831,6 +848,7 @@ const syncCreateItemsWithConfig = async (
       }));
     }
 
+    if (json.protocolVersion !== protocolVersion) return blocked(items, upgradeMessage);
     return normalizeResults(items, json.results);
   } catch (error: unknown) {
     const message = buildFetchDiagnosticMessage(config.apiUrl, error);
@@ -855,7 +873,7 @@ const fetchPullItemsWithConfig = async (
   try {
     const payload = JSON.stringify({
       token: config.token,
-      action: 'get',
+      action: 'getV2', protocolVersion,
       year,
     });
 
@@ -892,6 +910,8 @@ const fetchPullItemsWithConfig = async (
       };
     }
 
+    if (json.protocolVersion !== protocolVersion) return { year, error: upgradeMessage };
+    if (json.year !== undefined && json.year !== year) return { year, error: 'Unexpected sync year' };
     if (!Array.isArray(json.items)) {
       return {
         year,
@@ -944,9 +964,13 @@ const normalizePullItem = (item: PullApiItem): Transaction => {
 
   const updatedAtRaw = Number(item.updatedAt);
   const versionRaw = Number(item.version);
+  if (item.deleted !== undefined && item.deleted !== '' &&
+      (item.deleted !== 'DELETE' || !Number.isSafeInteger(item.version) || versionRaw < 1 ||
+       !Number.isSafeInteger(item.updatedAt) || updatedAtRaw < 1e12)) throw Error('Invalid deletion');
 
   return {
     id,
+    ...(item.deleted === 'DELETE' && { deleted: 'DELETE' }),
     type,
     amount,
     currency,
@@ -973,6 +997,8 @@ const getTransactionYear = (tx: Transaction): string => {
 };
 
 export const compareLocalAndCloud = (local: Transaction, cloud: Transaction): 'cloud' | 'local' | 'same' => {
+  if (local.deleted) return cloud.deleted ? 'same' : 'local';
+  if (cloud.deleted) return 'cloud';
   const localVersion = Number(local.version || 0);
   const cloudVersion = Number(cloud.version || 0);
   if (localVersion !== cloudVersion) {
@@ -1050,6 +1076,19 @@ const prepareUploadBatch = (config: SyncConfig, candidates: Transaction[]) =>
     return batch;
   });
 
+const blocked = (items: Transaction[], message: string): SyncResultItem[] =>
+  items.map(({ id }) => ({ id, status: 'error', message, blocked: true }));
+
+async function upload(config: SyncConfig, candidates: Transaction[]) {
+  if (!sameCredentials(config, await getSyncConfig())) throw new SyncConfigChanged();
+  const error = await protocolError(config);
+  if (error) return blocked(candidates, error);
+  const batch = await prepareUploadBatch(config, candidates);
+  const results = await syncCreateItemsWithConfig(config, batch);
+  await withCurrentConfig(config, () => applyResultsToLocal(batch, results));
+  return results;
+}
+
 export const syncCreateItems = async (
   transactions: Transaction[],
   onProgress?: SyncProgressCallback,
@@ -1093,18 +1132,15 @@ export const syncCreateItems = async (
     return offlineResults;
   }
 
-  let batch: Transaction[];
   let results: SyncResultItem[];
   try {
-    batch = await prepareUploadBatch(config, items);
-    results = await syncCreateItemsWithConfig(config, batch);
-    await withCurrentConfig(config, () => applyResultsToLocal(batch, results));
+    results = await upload(config, items);
   } catch (error) {
     return staleResults(items, error);
   }
   onProgress?.({
-    processed: batch.length,
-    total: batch.length,
+    processed: results.length,
+    total: results.length,
     failed: results.filter((result) => result.status === 'error').length,
   });
   return results;
@@ -1134,9 +1170,9 @@ export const syncPendingTransactions = async (
     const candidates = pending.slice(i, i + BATCH_SIZE);
     let batchResults: SyncResultItem[];
     try {
-      const batch = await prepareUploadBatch(config, candidates);
-      batchResults = await syncCreateItemsWithConfig(config, batch);
-      await withCurrentConfig(config, () => applyResultsToLocal(batch, batchResults));
+      batchResults = await upload(config, candidates);
+      const failure = batchResults[0];
+      if (failure?.blocked && failure.message) return allResults.concat(blocked(pending.slice(i), failure.message));
     } catch (error) {
       return allResults.concat(staleResults(pending.slice(i), error));
     }
@@ -1185,7 +1221,8 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
 
   // Request-local only. A missing ID at apply time may be a concurrent delete.
   const initialIds = new Set(await db.transactions.toCollection().primaryKeys());
-  const pullResponse = await fetchPullItemsWithConfig(config, normalizedYear, initialIds);
+  const error = await protocolError(config);
+  const pullResponse = error ? { error, items: [] } : await fetchPullItemsWithConfig(config, normalizedYear, initialIds);
   if (pullResponse.error) {
     return {
       report: await withCurrentConfig(config, () => persistPullReport(
@@ -1200,9 +1237,7 @@ export const pullTransactionsFromCloud = async (year: string): Promise<PullTrans
 
   if (pushBackItems.length > 0) {
     const uniquePushBackItems = Array.from(new Map(pushBackItems.map((item) => [item.id, item])).values());
-    const batch = await prepareUploadBatch(config, uniquePushBackItems);
-    const pushResults = await syncCreateItemsWithConfig(config, batch);
-    await withCurrentConfig(config, () => applyResultsToLocal(batch, pushResults));
+    const pushResults = await upload(config, uniquePushBackItems);
 
     const pushResultMap = new Map(pushResults.map((result) => [result.id, result]));
     for (const entry of entries) {
@@ -1255,9 +1290,9 @@ const mergePullItems = async (
 
     try {
       const cloudTx = normalizePullItem(rawItem);
-      cloudById.set(cloudTx.id, cloudTx);
+      if (!cloudById.get(cloudTx.id)?.deleted) cloudById.set(cloudTx.id, cloudTx);
     } catch (error: unknown) {
-      const transactionId = typeof rawItem.id === 'string' ? rawItem.id : String(rawItem.id || '');
+      const transactionId = String(rawItem?.id || '');
       markFailedEntry(
         entries,
         summary,
@@ -1320,13 +1355,13 @@ const mergePullItems = async (
     }
 
     if (comparison === 'cloud') {
-      const reason = Number(localTx.version || 0) !== Number(cloudTx.version || 0)
+      const reason = cloudTx.deleted ? 'tombstone' : Number(localTx.version || 0) !== Number(cloudTx.version || 0)
         ? 'cloud_newer_version'
         : Number(localTx.updatedAt || 0) !== Number(cloudTx.updatedAt || 0)
           ? 'cloud_newer_updatedAt'
           : 'content_mismatch';
       const nextTx: Transaction = {
-        ...cloudTx,
+        ...(cloudTx.deleted ? { ...localTx, deleted: cloudTx.deleted, updatedAt: cloudTx.updatedAt, version: cloudTx.version } : cloudTx),
         syncStatus: 'synced',
         lastSyncError: undefined,
       };
@@ -1357,12 +1392,12 @@ const mergePullItems = async (
       continue;
     }
 
-    if (getTransactionYear(localTx) !== normalizedYear) {
+    if (!localTx.deleted && getTransactionYear(localTx) !== normalizedYear) {
       markFailedEntry(entries, summary, transactionId, 'year_conflict',
         '本機較新且已跨年度，保留本機資料，未向原年度回推。', localTx, cloudTx);
       continue;
     }
-    const reason = Number(localTx.version || 0) !== Number(cloudTx.version || 0)
+    const reason = localTx.deleted ? 'tombstone' : Number(localTx.version || 0) !== Number(cloudTx.version || 0)
       ? 'local_newer_version'
       : 'local_newer_updatedAt';
     const pushBackTx: Transaction = {

@@ -1,4 +1,8 @@
 import 'fake-indexeddb/auto';
+// Keep transport race barriers on data requests. syncProtocol.test covers negotiation.
+vi.mock('../services/syncProtocol', async importOriginal => ({
+  ...await importOriginal(), protocolError: async () => undefined,
+}));
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { db } from '../db';
 import { buildSettingsBackup, parseSettingsBackup, parseSettingsBackupFile, restoreSettingsBackup } from '../services/settingsBackupService';
@@ -59,7 +63,7 @@ test('default export cannot pair a new URL with an existing token or send pendin
 });
 
 const nextUrl = 'https://new.invalid';
-const ack = items => Response.json({
+const ack = items => Response.json({ protocolVersion: 2,
   status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })),
 });
 
@@ -108,7 +112,7 @@ test.each([false, true])('late yearly pull cannot overwrite pending v12 (ABA=%s)
   await sent.promise;
   await restoreSettingsBackup(file(nextUrl));
   if (aba) await restoreSettingsBackup(file(url, 'old'));
-  reply.resolve(Response.json({ status: 'success', items: [{ ...local, amount: 10, version: 13 }] }));
+  reply.resolve(Response.json({ protocolVersion: 2, status: 'success', items: [{ ...local, amount: 10, version: 13 }] }));
   await expect(run).rejects.toThrow(/同步設定已變更/);
   expect(await db.transactions.get(local.id)).toEqual(local);
   expect(await db.pullReports.count()).toBe(0);
@@ -122,7 +126,7 @@ test.each(['direct', 'failure', 'pushBack'])('ignore a late %s response after ma
   const reply = Promise.withResolvers();
   fetch.mockImplementation(async (_, { body }) => {
     const { action } = JSON.parse(body.get('payload'));
-    if (action === 'get') return Response.json({ status: 'success', items: [] });
+    if (action === 'getV2') return Response.json({ protocolVersion: 2, status: 'success', items: [] });
     sent.resolve();
     return reply.promise;
   });

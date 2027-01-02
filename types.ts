@@ -33,6 +33,7 @@ export interface Transaction {
   merchant?: string;
   tags?: string;
   updatedAt?: number; // last update time in epoch milliseconds
+  deleted?: 'DELETE';
   version?: number;
   syncStatus?: 'pending' | 'syncing' | 'synced' | 'error';
   lastSyncError?: string;
@@ -60,6 +61,7 @@ export type SyncPayloadItem = {
   paymentMethod: string;
   tags: string;
   updatedAt: number; // epoch milliseconds
+  deleted?: 'DELETE';
   version: number;
 };
 
@@ -92,6 +94,7 @@ export type PullReportEntryReason =
   | 'content_mismatch'
   | 'invalid_cloud_item'
   | 'deleted_during_pull'
+  | 'tombstone'
   | 'year_conflict'
   | 'local_write_failed'
   | 'push_back_failed';
@@ -111,6 +114,7 @@ export interface PullReportTransactionSnapshot {
   merchant?: string;
   tags?: string;
   updatedAt?: number;
+  deleted?: 'DELETE';
   version?: number;
   syncStatus?: Transaction['syncStatus'];
   lastSyncError?: string;

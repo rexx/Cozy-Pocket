@@ -71,3 +71,13 @@ test('append ignores unrelated changes and sync sees committed rows exactly once
   expect(await commit(file, 'append')).toMatchObject([{ amount: 99 }, { id: 'other' }]);
   expect(sync).toHaveBeenCalledTimes(1);
 });
+
+test.each(['append', 'overwrite'])('%s keeps deleted IDs across stale files, duplicates and missing rows', async mode => {
+  const marker = { ...local, deleted: 'DELETE', version: 2 };
+  const file = await previewImport(buildTransactionsCSV([marker, local]));
+  expect(file.transactions[0].deleted).toBe('DELETE');
+  await commit(file, mode);
+  await commit(await preview('local'), mode);
+  await commit(await preview('other'), mode);
+  expect(await db.transactions.get(local.id)).toMatchObject({ ...marker, syncStatus: 'pending' });
+});
