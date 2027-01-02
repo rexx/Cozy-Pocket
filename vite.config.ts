@@ -86,6 +86,7 @@ export default defineConfig({
   },
   base,
   build: {
+    minify: 'terser',
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
