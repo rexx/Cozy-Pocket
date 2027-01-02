@@ -651,7 +651,7 @@ const App: React.FC = () => {
       const [latest, config] = await db.transaction('r', db.transactions, db.settings,
         () => Promise.all([db.transactions.get(id), readCredentials()]));
       if (latest) handleEditItem(latest, { history, config });
-      else showToast('本機已無這筆交易');
+      else showToast('此筆交易已不存在');
     } catch {
       showToast('無法讀取本機交易');
     }
@@ -950,6 +950,7 @@ const App: React.FC = () => {
             transactions={transactions}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onEdit={editReportTransaction}
+            onMissingTransaction={() => showToast('此筆交易已不存在')}
             focusReportId={focusedPullReportId}
             onClose={() => navigateBack('settings')}
             onDeleteReport={deletePullReport}
