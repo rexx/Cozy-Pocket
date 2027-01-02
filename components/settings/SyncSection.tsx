@@ -65,7 +65,7 @@ const SyncSection: React.FC<SyncSectionProps> = ({
         { notify: onNotify, setStatus, syncProgressAction: openSyncProgressAction }
       );
     } catch (err: any) {
-      setStatus({ type: 'error', message: `同步設定儲存失敗: ${err.message}` });
+      setStatus({ type: 'error', message: `同步設定：${err.message}` });
     }
   };
 

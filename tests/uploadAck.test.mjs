@@ -1,4 +1,8 @@
 import 'fake-indexeddb/auto';
+// Keep transport race barriers on data requests. syncProtocol.test covers negotiation.
+vi.mock('../services/syncProtocol', async importOriginal => ({
+  ...await importOriginal(), protocolError: async () => undefined,
+}));
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { db } from '../db';
 import { pullTransactionsFromCloud, syncCreateItems, syncPendingTransactions } from '../services/cloudSyncService';
@@ -31,15 +35,15 @@ function delayUpload() {
   const uploads = [];
   vi.stubGlobal('fetch', async (_, { body }) => {
     const { action, items } = JSON.parse(body.get('payload'));
-    if (action === 'get') return Response.json({ status: 'success', items: [] });
+    if (action === 'getV2') return Response.json({ protocolVersion: 2, status: 'success', items: [] });
     uploads.push(items);
     if (uploads.length === 1) {
       sent.resolve();
       return ack.promise;
     }
-    return Response.json({ status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
+    return Response.json({ protocolVersion: 2, status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
   });
-  const finish = (status = 'success') => ack.resolve(Response.json({
+  const finish = (status = 'success') => ack.resolve(Response.json({ protocolVersion: 2,
     status: 'success', results: [{ id: original.id, status, message: 'test' }],
   }));
   return { sent: sent.promise, finish, uploads, reject: ack.reject };
@@ -161,12 +165,12 @@ test.each(['missing', 'older'])('year push to %s cloud skips a replaced snapshot
   const uploads = [];
   vi.stubGlobal('fetch', async (_, { body }) => {
     const { action, items } = JSON.parse(body.get('payload'));
-    if (action === 'get') {
+    if (action === 'getV2') {
       const older = { ...original, type: '\u652f\u51fa', updatedAt: original.updatedAt - 1 };
-      return Response.json({ status: 'success', items: cloud === 'missing' ? [] : [older] });
+      return Response.json({ protocolVersion: 2, status: 'success', items: cloud === 'missing' ? [] : [older] });
     }
     uploads.push(...items);
-    return Response.json({ status: 'success', results: [{ id: original.id, status: 'success' }] });
+    return Response.json({ protocolVersion: 2, status: 'success', results: [{ id: original.id, status: 'success' }] });
   });
   const { report } = await pullTransactionsFromCloud('2023');
   expect.soft(report.status).toBe('partial');
@@ -191,7 +195,7 @@ test.each(['deleted', 'edited', 'synced', 'mixed'])('pending sweep skips the %s 
     } else if (uploads.length > 2) {
       throw new Error('duplicate upload failed');
     }
-    return Response.json({ status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
+    return Response.json({ protocolVersion: 2, status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
   });
 
   const progress = vi.fn();

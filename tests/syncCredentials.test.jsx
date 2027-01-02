@@ -26,7 +26,7 @@ const change = (input, value) => act(() => {
 
 test('editing only the endpoint disables sync until a fresh token is entered', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('fetch', vi.fn(async () => ({ text: async () => JSON.stringify({
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => JSON.stringify({ protocolVersion: 2, softDelete: true,
     status: 'success', results: [{ id: 'demo', status: 'success' }],
   }) })));
   HTMLElement.prototype.scrollTo = vi.fn();
@@ -60,7 +60,8 @@ test('editing only the endpoint disables sync until a fresh token is entered', a
   expect(await readCredentials()).toMatchObject({ apiUrl: 'https://new.invalid', token: '' });
   change(token, 'new');
   await save();
-  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls.map(([, request]) => JSON.parse(request.body.get('payload')).action))
+    .toEqual(['capabilities', 'capabilities', 'createV2']);
   expect(fetch.mock.calls[0][0]).toBe('https://new.invalid');
   expect(JSON.parse(fetch.mock.calls[0][1].body.get('payload')).token).toBe('new');
   change(token, 'rotated');
@@ -112,4 +113,28 @@ test('a draft survives section changes but cannot overwrite an A-B-A backup rest
   root = createRoot(document.body.appendChild(document.createElement('div')));
   await show('sync');
   expect(token().value).toBe('fixture');
+});
+
+test('saving credentials against old GAS shows upgrade instructions without triggering writes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ status: 'error', message: 'Invalid action' })));
+  HTMLElement.prototype.scrollTo = vi.fn();
+  const trigger = vi.fn();
+  await db.open();
+  await db.settings.bulkPut([{ key: 'syncApiUrl', value: 'https://old.invalid' }, { key: 'syncToken', value: 'old' }]);
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root.render(<SettingsPage preferences={initialPreferences} section="sync"
+    tagSummaries={[]} merchantSummaries={[]} pullYearOptions={[]} onDataChange={() => {}}
+    onNotify={vi.fn()} onTriggerSync={trigger} />));
+  await act(async () => { await db.transaction('rw', db.settings, () => db.settings.count()); });
+  change(document.querySelector('input[type=password]'), 'replacement');
+  await act(async () => {
+    [...document.querySelectorAll('button')].find(b => b.textContent.includes('儲存同步設定')).click();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    await db.transaction('rw', db.settings, () => db.settings.count());
+  });
+  expect(document.body.textContent).toContain('請更新 GAS');
+  expect(document.body.textContent).toContain('設定已儲存');
+  expect(trigger).not.toHaveBeenCalled();
+  expect((await readCredentials()).token).toBe('replacement');
 });

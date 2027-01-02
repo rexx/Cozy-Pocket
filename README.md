@@ -27,7 +27,10 @@ Cozy Pocket 是一款基於 **React 19** 開發的極簡風格智慧記帳應用
 
 ## 3. 雲端同步規格 (Cloud Sync Specification)
 
-目前已實作 **Phase 1.5（create + pending sync + manual year sync）** 的雲端同步流程：
+**同步協定 v2** 需要先更新 GAS，再更新所有 App。詳見[雙向軟刪除、試算表標記與升級方式](docs/cloud-sync-specification.md#soft-delete)。
+
+*   刪除會保留原始交易並同步 `deleted=DELETE`。相同 ID 的刪除優先於任何一般編輯。舊版 GAS、驗證失敗或斷線時只在本機記帳，保留待同步資料。
+*   交易 CSV 備份含已刪除資料，請妥善保管。匯入會套用刪除標記並同步；即使覆蓋也會保留既有標記。請勿交給舊版 App 匯入。
 *   透過 Google Apps Script 將資料自動備份至 Google Sheets。
 *   新增、更新、匯入、插入範例資料後會觸發同步。
 *   App 啟動後會自動補送尚未同步完成的資料。
@@ -101,9 +104,12 @@ this.version(2).stores({
   settings: 'key',
   pullReports: 'id, createdAt, year, status',
 });
+this.version(3).stores({
+  transactions: '++id, timestamp, categoryId, type, currency, deleted',
+});
 ```
 
-目前 schema 為 v2，共三張表：`transactions`、`settings`、`pullReports`（年度雲端同步報告）。既有 version 定義不可修改，新欄位或新表一律以新 version 疊加（詳見 AGENTS.md）。
+目前 schema 為 v3，共三張表：`transactions`、`settings`、`pullReports`（年度雲端同步報告）。既有 version 定義不可修改，新欄位或新表一律以新 version 疊加（詳見 AGENTS.md）。
 
 `tags` 是空白分隔的單一字串，tag 名稱本身不可含空白。新增／編輯交易與 Tag 管理兩條寫入路徑都以 `services/tagService.ts` 的 `joinTags()` 序列化：正規化、去除重複、依 code point 排序。排序刻意不使用 `localeCompare`，因為 code point 順序與執行引擎無關，不同裝置寫入同一組 tag 會產生完全相同的字串，同步的內容比對不會因排序差異誤判。既有資料不會回頭重排，只有被重新寫入的交易會套用新順序。
 

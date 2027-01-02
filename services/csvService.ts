@@ -6,7 +6,7 @@
 import { Transaction } from '../types';
 import { formatReadableDateTime, toEpochSeconds } from '../time';
 
-export const CSV_HEADERS = ["id", "type", "amount", "currency", "categoryId", "subCategoryId", "name", "merchant", "note", "timestamp", "readableDateTime", "paymentMethod", "tags", "updatedAt", "version"];
+export const CSV_HEADERS = ["id", "type", "amount", "currency", "categoryId", "subCategoryId", "name", "merchant", "note", "timestamp", "readableDateTime", "paymentMethod", "tags", "updatedAt", "version", "deleted"];
 
 // What the import flow shows the user before committing. Everything except
 // the local snapshot and duplicate count comes straight out of parseTransactionsFromCSV.
@@ -116,11 +116,14 @@ export const parseTransactionsFromCSV = (text: string): ParsedTransactionsCSV =>
     if (!raw.paymentMethod?.trim()) reasons.push('缺少付款方式');
     if (!raw.amount?.trim() || !Number.isFinite(amount)) reasons.push('金額錯誤');
     if (timestamp <= 0 || !Number.isFinite(new Date(timestamp * 1000).getTime())) reasons.push('交易時間錯誤');
+    if (raw.deleted && (raw.deleted !== 'DELETE' || !optionalCounter(raw.version) ||
+        (optionalCounter(raw.updatedAt) || 0) < 1e12)) reasons.push('刪除標記錯誤');
     if (reasons.length) {
       rejected.push({ rowNumber, reason: reasons.join('、') });
       continue;
     }
     transactions.push({
+      ...(raw.deleted && { deleted: 'DELETE' as const, syncStatus: 'pending' as const }),
       id: raw.id, type: raw.type as Transaction['type'], amount, timestamp,
       currency: raw.currency || 'TWD', categoryId: raw.categoryId,
       subCategoryId: raw.subCategoryId, paymentMethod: raw.paymentMethod,
@@ -166,7 +169,8 @@ export const buildTransactionsCSV = (transactions: Transaction[]): string => [
     t.paymentMethod,
     t.tags || '',
     t.updatedAt || '',
-    t.version || ''
+    t.version || '',
+    t.deleted || ''
   ].map(val => `"${val.toString().replace(/"/g, '""')}"`).join(','))
 ].join('\n');
 

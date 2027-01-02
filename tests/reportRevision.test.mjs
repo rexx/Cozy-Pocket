@@ -77,7 +77,7 @@ test('full business values with no status or mirror noise', () => {
 test('delete accepts the current revision once and keeps history', async () => {
   expect(await deleteRevision(after)).toBe(true);
   expect(await deleteRevision(after)).toBe(false);
-  expect(await db.transactions.get(after.id)).toBeUndefined();
+  expect(await db.transactions.get(after.id)).toMatchObject({ deleted: "DELETE", version: 3, syncStatus: "pending" });
   expect((await db.pullReports.get('report')).entries).toEqual([entry]);
 });
 
@@ -105,4 +105,17 @@ test('only valid paired history for this ID can supply draft choices', () => {
   expect(reportHistory({ ...entry, after: legacy })).toEqual({ before, after: legacy });
   const pushed = { ...entry, action: 'pushedLocalUpdateToCloud', reason: 'local_newer_version' };
   expect(reportHistory(pushed)).toEqual({ before, after });
+});
+
+test('active projection excludes tombstones from stats and management', async () => {
+  const { activeTransactions } = await import('../services/transactionRevision');
+  const { getStatsByCurrency } = await import('../services/statsService');
+  const { getMerchantUsageSummaries } = await import('../services/merchantService');
+  const { getTagUsageSummaries } = await import('../services/tagService');
+  const deleted = { ...after, tags: 'hidden', deleted: 'DELETE' };
+  const active = activeTransactions([before, deleted]);
+  expect(active).toEqual([before]);
+  expect(getStatsByCurrency(active).TWD.expense).toBe(25);
+  expect(getMerchantUsageSummaries(active)).toEqual([{ merchant: '7-11', count: 1 }]);
+  expect(getTagUsageSummaries(active)).toEqual([]);
 });

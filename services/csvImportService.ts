@@ -43,9 +43,18 @@ export const commitCsvImport = async <T>(
           current.some((row, i) => !unchanged(snapshot.get(row?.id ?? ids[i]), row))) {
         throw new Error('既有資料已變更，請重新選擇 CSV 並確認預覽');
       }
+      // Existing tombstones survive even an overwrite. Within a backup a
+      // tombstone wins regardless of duplicate order.
+      const writes = new Map(transactions.map(row => [row.id, row]));
+      for (const row of transactions) if (row.deleted) {
+        const old = snapshot.get(row.id);
+        writes.set(row.id, old ? { ...old, deleted: row.deleted, version: row.version,
+          updatedAt: row.updatedAt, syncStatus: 'pending', lastSyncError: undefined } : row);
+      }
+      for (const row of current) if (row?.deleted) writes.set(row.id, row);
       if (overwrite) await db.transactions.clear();
       signal.throwIfAborted();
-      await db.transactions.bulkPut(transactions);
+      await db.transactions.bulkPut([...writes.values()]);
     });
   } finally {
     if (abort) signal.removeEventListener('abort', abort);

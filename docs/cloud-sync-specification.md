@@ -1,11 +1,34 @@
 # 雲端同步規格 (Cloud Sync Specification)
 
 ## 1. 範圍與決策
-- 同步模式：**Phase 1.5（個人用 / Simple Token）**。
-- 功能範圍：`create + sync + 手動年度雲端同步`。
+- 同步模式：**協定 v2（個人用 / Simple Token）**。
+- 功能範圍：`createV2 + sync + 手動年度雲端同步`。
 - `id` 來源：**前端產生並送出**。
-- 本次不做：`get/update/delete`、`keepalive`、`Service Worker Background Sync`、OAuth。
+- 本次不做：實體刪除、自動復原、`keepalive`、`Service Worker Background Sync`、OAuth。
 - 離線策略：**核心記帳可離線，雲同步不在離線時強行送出**。
+
+<a id="soft-delete"></a>
+## 雙向軟刪除
+
+同一筆交易的唯一身分是 ID，跨年不變。Dexie v3 在保留 v1、v2 定義下新增 deleted 索引。缺欄或空白代表一般交易。下文所有一般交易的版本、時間與內容比較都在刪除規則之後執行。
+
+- App 確認刪除時在同一筆交易內比對原版本、時間與內容，保留原欄位，設 `deleted=DELETE`、版本加一、更新時間取目前毫秒與前值加一的較大者，排入 pending。離線時等下次啟動或手動補送。舊 ACK 不可替新版本結案。
+- 同 ID 一端有標記即優先，包含較新的一般編輯。各端保留各自交易內容，雲端既有列只更新 N 至 P，重送不再加版。雲端先刪除時一般上傳會被拒絕，請執行年度同步取回標記。兩端都已標記就視為已刪除，無須使其他欄位完全相同。沒有自動復原、垃圾桶或清除功能。未來如支援復原，須有明確獨立操作、新版號與時間。
+- GAS 以 ScriptLock 序列化，掃描所有四位數年度分頁；年度同步附帶跨年標記，即使該年沒有資料。App 刪除同步時會標記同 ID 的各年度既有列，沒有列才新增。只要有一列已標記，所有年度均拒絕該 ID 的一般寫入。大型帳本須另測掃描耗時與配額。
+- 主畫面、搜尋、統計、商家、Tag 與建議只看一般交易。同步狀態、待送數及交易 CSV 保留標記。CSV 在原 15 欄後加 deleted，接受舊檔，重複時刪除優先。匯入新標記須先確認。覆蓋會移除檔案未含的本機一般交易，不會因此產生雲端刪除。設定 JSON 只含設定與報告，無法取代交易 CSV。重置本機仍會清除整個頻道，含尚未送出的刪除與憑證。
+
+### 手動標記 Google Sheet
+
+1. 完成下方升級後，先同步一次建立 P1 的 `deleted`。暫停所有裝置同步，等待既有請求結束。ScriptLock 無法鎖定人工操作。先備份，核對四位數年度分頁、A 欄 ID 與原始內容。同年度重複 ID 必須先釐清；同 ID 跨年請逐列標記。
+2. 僅更新該列 N、O、P。N 填目前 Unix **毫秒**整數，至少 1000000000000，且大於原 updatedAt。O 填原 version 加一（缺值視為 1）。P 填純文字大寫 `DELETE`，不加空格或引號，不用公式、日期或核取方塊。建議一次貼上三格值。保留 A 至 M，包括交易時間 J（秒）。
+3. GAS 要求正安全整數版號與毫秒安全整數，無法驗證人工編輯前的值。錯誤標記或不合法計數器會阻擋同步，請先比對備份。每台裝置到「資料管理 → 同步設定 → 執行年度雲端同步」檢查報告。標記本身即為刪除授權。
+4. 不可移除標記、刪除列、改 ID 或改分頁名稱。物理缺列、網路失敗、部分回應或跨年都不代表刪除；本機獨有的一般交易可能補傳。人工抹掉唯一標記後，無法由缺列推回原意。
+
+### 升級與回退
+
+先離線備份每台裝置交易與試算表。確認年度分頁 A 至 O 欄序、ID 無自動轉型或碰撞，P 欄空白可用。升級同一 GAS 部署並停用舊端點，再更新所有裝置與 PWA 快取，驗證 v2 後才開始刪除。第一次資料同步會在年度分頁尾端補 P 標題，不重寫舊資料；欄位衝突時停止。舊 App 的同步會被拒絕，但仍可顯示本機舊資料且刪除只影響本機，過渡期間請勿刪除。升級前已實體移除的交易沒有標記，不推測其狀態。
+
+回退時先停用同步並備份，保留 v3 資料庫、P 欄及新版備份。舊 App 不認得標記且可能開不了新版 Dexie，舊 GAS 也不保護刪除。只能回到支援此協定的版本或修正後前進。切勿把舊端點重新開放給舊客戶端。正式使用前需以獨立測試表驗證欄位型別、公式字串、時間、並行寫入、重試與跨年情境。
 
 ## 2. 目前本地資料模型（以程式碼為準）
 
@@ -29,6 +52,7 @@ export interface Transaction {
   tags?: string;
   updatedAt?: number; // Epoch milliseconds（最後更新時間）
   version?: number;
+  deleted?: 'DELETE';
   syncStatus?: 'pending' | 'syncing' | 'synced' | 'error'; // 本地同步追蹤狀態
   lastSyncError?: string; // 最近一次同步錯誤訊息（本地欄位）
 }
@@ -71,8 +95,9 @@ this.version(1).stores({
   - `M: tags`
   - `N: updatedAt`（最後更新時間，Epoch milliseconds）
   - `O: version`（整筆版本號）
+  - `P: deleted`（空白或文字 `DELETE`）
 
-## 4. API 規格（Phase 1）
+## 4. API 規格（協定 v2）
 
 ### 4.1 Endpoint
 - `POST {apiUrl}`
@@ -85,11 +110,10 @@ this.version(1).stores({
 - 後端（GAS）實作：優先解析 `e.parameter.payload`，若無再回退解析 raw JSON（保留相容性）。
 - 注意：`text/plain + JSON` 也是可行的 Simple Request 方案；本專案目前選擇 `form-urlencoded` 是為了表單相容性與參數解析可預期性。
 
-### 4.1.1 API 路線圖（目前）
-- **Phase 1**：`create`（POST）
-- **Phase 1.5**：`get`（POST / by year，供年度雲端同步讀取雲端資料）
-- **Phase 3**：`update`（POST）
-- **Phase 4**：`delete`（POST）
+### 4.1.1 協定檢查
+
+POST `{"action":"capabilities","token":"…","protocolVersion":2}`。驗證 Token 後只回傳
+`{"status":"success","protocolVersion":2,"softDelete":true}`，不讀寫試算表。儲存連線設定後、每批上傳前、年度讀取及回推前均重新確認，無快取。斷線、驗證失敗、格式不符或舊端點都停止本次同步，保留本機交易。Mock 使用相同版本。資料動作使用新名稱和數字版本，避免探測後舊版部署誤收寫入。成功回應亦須帶版本。
 
 ### 4.1.2 Get Request Body（by year）
 - 傳輸格式：`payload=<urlencoded JSON>`
@@ -97,32 +121,35 @@ this.version(1).stores({
 ```json
 {
   "token": "your_sync_token",
-  "action": "get",
+  "action": "getV2",
+  "protocolVersion": 2,
   "year": "2026"
 }
 ```
 
-- 一次只讀取單一年份。
+- 回傳指定年度的一般交易及所有年度的刪除標記。
 - `year` 對應 Google Sheets 中的年份工作表名稱。
 
 ### 4.1.3 Get Response Body
 ```json
 {
   "status": "success",
+  "protocolVersion": 2,
   "year": "2026",
   "items": []
 }
 ```
 
-- 若指定年份工作表不存在或沒有資料，回傳 `status: "success"` 且 `items: []`。
+- 若該年沒有資料且全表均無刪除標記，回傳 `status: "success"` 且 `items: []`。
 
-### 4.2 Request Body（create only）
+### 4.2 Request Body（createV2）
 - 傳輸格式：`payload=<urlencoded JSON>`
 - `payload` 內容（JSON）：
 ```json
 {
   "token": "your_sync_token",
-  "action": "create",
+  "action": "createV2",
+  "protocolVersion": 2,
   "items": [
     {
       "id": "1709000000000",
@@ -152,6 +179,7 @@ this.version(1).stores({
 ```json
 {
   "status": "success",
+  "protocolVersion": 2,
   "results": [
     { "id": "1709000000000", "status": "success" }
   ]
@@ -161,6 +189,7 @@ this.version(1).stores({
 ```json
 {
   "status": "success",
+  "protocolVersion": 2,
   "results": [
     { "id": "1709000000000", "status": "skipped", "message": "Already up-to-date" }
   ]
@@ -170,6 +199,7 @@ this.version(1).stores({
 ```json
 {
   "status": "success",
+  "protocolVersion": 2,
   "results": [
     { "id": "1709000000000", "status": "success" },
     { "id": "1709000000001", "status": "error", "message": "Invalid amount" }
@@ -210,7 +240,7 @@ this.version(1).stores({
 
 ## 5. 同步流程（MVP）
 1. 前端新增交易，先寫入 IndexedDB。
-2. 前端呼叫 GAS `create` API 上傳資料（單筆新增也用 `items: [oneItem]`）。
+2. 前端呼叫 GAS `createV2` API 上傳資料（單筆新增也用 `items: [oneItem]`）。
 3. GAS 逐筆以 `id` 檢查重複。
 4. 同 `id` 已存在時，執行 upsert conflict 規則：
    - `incoming.version > existing.version`：更新雲端列（`success`）
@@ -218,16 +248,16 @@ this.version(1).stores({
    - `incoming.version === existing.version` 且 `incoming.updatedAt === existing.updatedAt`：雲端列視為 source of truth，不覆寫雲端；若 payload 相同則為冪等重送（`skipped`），若 payload 不同則保留雲端資料，等待年度雲端同步將本地 cache 收斂回雲端版本。
    - 其餘情況：回傳衝突錯誤（`error`, `message: "Conflict: stale version"`）
 5. 前端依 `results[]` 逐筆更新同步狀態（`success/skipped/error`）。
-6. 若裝置離線，前端不送出 `create` 請求，資料維持在本地 `pending` 狀態，待下次有網路時補送。
+6. 若裝置離線，前端不送出 `createV2` 請求，資料維持在本地 `pending` 狀態，待下次有網路時補送。
 
-### 5.1 Phase 1 `create` 使用情境 / 觸發條件
+### 5.1 Phase 1 `createV2` 使用情境 / 觸發條件
 1. 新增交易後立即同步（Immediate Create Sync）
 - 觸發：使用者在 App 新增一筆交易成功寫入本地後。
-- 行為：呼叫 `create`，`items` 只帶該 1 筆。
+- 行為：呼叫 `createV2`，`items` 只帶該 1 筆。
 
 2. 更新交易後立即同步（Immediate Update Sync）
 - 觸發：使用者編輯既有交易並成功寫回本地後。
-- 行為：沿用 `create` API 單筆 upsert；前端會先將 `version + 1`、更新 `updatedAt`，並把 `syncStatus` 重設為 `pending`。
+- 行為：沿用 `createV2` API 單筆 upsert；前端會先將 `version + 1`、更新 `updatedAt`，並把 `syncStatus` 重設為 `pending`。
 
 3. 匯入後立即同步（Import Sync）
 - 觸發：使用者從 CSV 匯入資料成功寫入本地後。
@@ -246,7 +276,7 @@ this.version(1).stores({
 
 6. 啟動補送未完成資料（Startup Pending Sync）
 - 觸發：App 啟動後執行 `syncPending`（掃描待同步資料）。
-- 行為：以 `create` 分批補送待同步資料。
+- 行為：以 `createV2` 分批補送待同步資料。
 - 離線例外：若目前離線，直接跳過，不標記為失敗。
 
 7. 同步狀態頁手動同步（Manual Retry from Sync Status Page）
@@ -257,7 +287,7 @@ this.version(1).stores({
 8. 交易編輯頁單筆上傳（Manual Single Item Retry from Edit Modal）
 - 觸發：使用者在交易編輯頁底部的同步狀態區塊點擊左側狀態圖示。
 - 適用狀態：`pending` 的時鐘圖示可立即上傳；`error` 的驚嘆號圖示可重新上傳。
-- 行為：前端讀取 IndexedDB 中該筆交易的已儲存版本，呼叫既有 `create` upsert 流程同步單筆交易，完成後重新載入本地資料。
+- 行為：前端讀取 IndexedDB 中該筆交易的已儲存版本，呼叫既有 `createV2` upsert 流程同步單筆交易，完成後重新載入本地資料。
 - 離線、同步中、找不到本地交易或未設定 Sync API URL / Token 時，圖示按鈕應停用，並在狀態區塊顯示對應說明。
 - 若表單內容已被修改但尚未儲存，單筆上傳仍以 IndexedDB 中已儲存版本為準。
 
@@ -355,7 +385,7 @@ this.version(1).stores({
 ### 7.6 同一筆資料內容被修改
 - 情境：多裝置對同一 `id` 先後修改。
 - 風險：版本衝突與資料覆寫爭議。
-- 現行處理：已在 `create`（upsert）實作 conflict policy（`version` 優先，`updatedAt` 次之）。
+- 現行處理：已在 `createV2`（upsert）實作 conflict policy（`version` 優先，`updatedAt` 次之）。
 - 現行策略：手動年度雲端同步時沿用同一規則做雙向 merge；若本地較新，同步流程會再回推雲端。
 
 ### 7.7 年度雲端同步衝突解決規則
@@ -370,9 +400,9 @@ this.version(1).stores({
 - 設計說明：
   - 本機資料只視為 cache；雲端資料是 source of truth。當 revision metadata 無法判斷勝出端時，不應讓本機 cache 覆蓋雲端。
   - 使用者在 App 本地端調整資料時，`version` 必須 +1，`updatedAt` 必須更新為最新時間。
-  - 若年度雲端同步判定為本地較新且仍屬指定年度，前端會把該筆列入本次回推清單，使用既有 `create` upsert 讓雲端收斂。
+  - 若年度雲端同步判定為本地較新且仍屬指定年度，前端會把該筆列入本次回推清單，使用既有 `createV2` upsert 讓雲端收斂。
   - 同一 ID 跨年度仍按版本比較。若本地較新但已移往其他年度，保留原同步狀態並報告 `year_conflict`，本輪不回推。跨年度雲端列的搬移與去重須另行設計。
-  - 發送前記住本機所有 ID。套用時若原有 ID 已刪除，報告 `deleted_during_pull` 並跳過該筆。此保護只限當次請求，跨輪次刪除標記政策待議。
+  - 發送前記住本機所有 ID。套用時若原有 ID 已刪除，報告 `deleted_during_pull` 並跳過該筆。這僅處理實體缺列。一般刪除保留標記，跨輪次生效。
   - 若年度雲端同步判定為雲端較新，前端會直接覆蓋本地。
   - 若指定年份中只有本地有資料、雲端沒有，該筆也會列入回推清單。
   - `readableDateTime` 是從 `timestamp` 衍生、且時區相依的顯示欄位，Google Sheets 會在 round-trip 時將其 coerce 成 Date 字串，因此**不納入**上述「持久化 payload」比對（比對仍由 `timestamp` 涵蓋日期時間）。年度雲端同步讀回雲端資料時，一律以 `formatReadableDateTime(timestamp)` 重算本地 `readableDateTime`，不採用雲端回傳值。
@@ -382,7 +412,7 @@ this.version(1).stores({
 | 情境 | 處理方式 | 報告分類 | 快照保存 |
 | --- | --- | --- | --- |
 | 雲端有、本地沒有 | 新增到本地 | `insertedFromCloud`（雲端新增本機） | 保存新增後交易 |
-| 本地有、雲端沒有 | 使用 `create` upsert 新增到雲端 | `insertedLocalOnlyToCloud`（本機新增雲端） | 保存本地交易 |
+| 本地有、雲端沒有 | 使用 `createV2` upsert 新增到雲端 | `insertedLocalOnlyToCloud`（本機新增雲端） | 保存本地交易 |
 | 同 `id`，雲端 `version` 較新 | 雲端覆蓋本地 | `updatedFromCloud`（雲端覆蓋本機） | 保存 before/after |
 | 同 `id`，本地 `version` 較新 | 本地回推覆蓋雲端 | `pushedLocalUpdateToCloud`（本機覆蓋雲端） | 保存 before/after |
 | 同 `id`、同 `version`，雲端 `updatedAt` 較新 | 雲端覆蓋本地 | `updatedFromCloud`（雲端覆蓋本機） | 保存 before/after |
@@ -445,7 +475,7 @@ this.version(1).stores({
 
 ## 10. 驗收標準（MVP）
 1. 新增交易後，IndexedDB 內可看到該筆資料。
-2. 網路正常時，`create` 可成功寫入 Google Sheets 對應年份分頁（單筆或多筆）。
+2. 網路正常時，`createV2` 可成功寫入 Google Sheets 對應年份分頁（單筆或多筆）。
 3. 重送同一筆 `id`，結果為 `skipped`，不會重複新增列。
 4. `token` 錯誤時，API 回 `unauthorized` 或 `status: error`，前端顯示同步失敗提示。
 5. 回應可逐筆辨識 `success/skipped/error`，前端能正確更新各筆同步狀態。

@@ -1,3 +1,4 @@
+import { activeTransactions } from './transactionRevision';
 import { db } from '../db';
 import type { Transaction } from '../types';
 import { getMerchantComparisonKey, renameMerchantInTransactions, type MerchantRenamePreview } from './merchantService';
@@ -14,6 +15,7 @@ export class StaleManagementPreview extends Error {
 
 // Include possible merge destinations, even if no such row exists yet.
 function relevantRows(rows: Transaction[], preview: Preview) {
+  rows = activeTransactions(rows);
   if ('oldMerchant' in preview) {
     const keys = new Set([preview.oldMerchant, preview.newMerchant].map(getMerchantComparisonKey));
     return rows.filter(row => keys.has(getMerchantComparisonKey(row.merchant || '')));

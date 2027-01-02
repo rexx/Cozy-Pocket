@@ -20,8 +20,9 @@ let root, sweep, upload;
 beforeEach(async () => {
   vi.stubGlobal('scrollTo', vi.fn());
   upload = vi.fn(async (_, { body }) => {
-    const { items } = JSON.parse(body.get('payload'));
-    return Response.json({ status: 'success', results: items.map(({ id }) => ({ id, status: 'success' })) });
+    const { items, action } = JSON.parse(body.get('payload'));
+    if (action === 'capabilities') return Response.json({ status: 'success', protocolVersion: 2, softDelete: true });
+    return Response.json({ status: 'success', protocolVersion: 2, results: items.map(({ id }) => ({ id, status: 'success' })) });
   });
   vi.stubGlobal('fetch', upload);
   await db.open();
@@ -80,8 +81,9 @@ it('coalesces rapid retries from the failed filter into one upload of every unfi
     await Promise.all(sweep.mock.results.map(result => result.value));
   });
   expect(sweep).toHaveBeenCalledOnce();
-  expect(upload).toHaveBeenCalledOnce();
-  const payload = JSON.parse(upload.mock.calls[0][1].body.get('payload'));
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(upload.mock.calls[0][1].body.get('payload')).action).toBe('capabilities');
+  const payload = JSON.parse(upload.mock.calls[1][1].body.get('payload'));
   expect(payload.items.map(item => item.id).sort()).toEqual(['0', '1', '2', '3']);
   expect((await db.transactions.toArray()).every(row => row.syncStatus === 'synced')).toBe(true);
 });

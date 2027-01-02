@@ -10,10 +10,10 @@ const actions = ['insertedFromCloud', 'updatedFromCloud', 'pushedLocalUpdateToCl
   'insertedLocalOnlyToCloud', 'pushedBackToCloud', 'unchanged', 'failed'];
 const reasons = ['cloud_only', 'cloud_newer_version', 'cloud_newer_updatedAt', 'local_only',
   'local_newer_version', 'local_newer_updatedAt', 'identical', 'content_mismatch',
-  'deleted_during_pull', 'year_conflict', 'invalid_cloud_item', 'local_write_failed', 'push_back_failed'];
+  'tombstone', 'deleted_during_pull', 'year_conflict', 'invalid_cloud_item', 'local_write_failed', 'push_back_failed'];
 
 const validSnapshot = (v: unknown) => v === undefined || (record(v) &&
-  text(v.id) && (v.type === '收入' || v.type === '支出') &&
+  (v.deleted === undefined || v.deleted === 'DELETE') && text(v.id) && (v.type === '收入' || v.type === '支出') &&
   Number.isFinite(v.amount) && typeof v.timestamp === 'number' && Number.isFinite(v.timestamp) &&
   Number.isFinite(new Date(toEpochMillis(v.timestamp)).getTime()) &&
   (v.syncStatus === undefined || ['pending', 'syncing', 'synced', 'error'].some(status => status === v.syncStatus)) &&
