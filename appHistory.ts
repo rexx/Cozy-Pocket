@@ -1,15 +1,17 @@
 import type { AppView } from './settingsRoutes';
 
+export type SyncReturnView = 'home' | 'settings' | 'settings-sync' | 'settings-sync-connection';
+
 export interface AppHistoryState {
   view: AppView;
   previousAppEntry?: string | true;
-  syncReturnView?: 'home' | 'settings';
+  syncReturnView?: SyncReturnView;
 }
 
 export function readAppHistory(state: AppHistoryState | null): Required<Pick<AppHistoryState, 'view' | 'syncReturnView'>> {
   return {
     view: state?.view ?? 'home',
-    syncReturnView: state?.view && state.syncReturnView === 'settings' ? 'settings' : 'home',
+    syncReturnView: state?.view && (state.syncReturnView === 'settings' || state.syncReturnView === 'settings-sync' || state.syncReturnView === 'settings-sync-connection') ? state.syncReturnView : 'home',
   };
 }
 

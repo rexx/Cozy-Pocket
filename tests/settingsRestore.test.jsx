@@ -69,7 +69,7 @@ test('leaving the page cancels an outstanding confirmation', async () => {
   confirmAction.mockReturnValueOnce(confirm.promise);
   await choose('A.json', async () => data('A'));
   await restore();
-  await act(async () => root.render(<PullReportsPage transactions={[]} reports={[{ id: 'demo', createdAt: 12345 }]} />));
+  await act(async () => root.render(<PullReportsPage transactions={[]} reports={[{ id: 'demo', createdAt: 12345 }]} pullYearOptions={[]} />));
   expect(document.body.textContent).toContain('略過 1 筆');
   await act(async () => confirm.resolve(true));
   expect(db.settings.bulkPut).not.toHaveBeenCalled();

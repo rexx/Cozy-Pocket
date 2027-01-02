@@ -9,7 +9,7 @@ interface PullYearDialogProps {
   onClose: () => void;
   pullYearOptions: string[];
   onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
-  onOpenPullReports: (reportId?: string) => void;
+  onReportReady: (reportId: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -18,7 +18,7 @@ const PullYearDialog: React.FC<PullYearDialogProps> = ({
   onClose,
   pullYearOptions,
   onPullFromCloud,
-  onOpenPullReports,
+  onReportReady,
   onNotify,
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
@@ -62,9 +62,7 @@ const PullYearDialog: React.FC<PullYearDialogProps> = ({
       setStatus(idleStatus);
       const { report } = await onPullFromCloud(selectedPullYear);
       onClose();
-      // Navigating to PullReportsPage unmounts this dialog, so the outcome
-      // is surfaced via toast plus the focused report instead of inline status.
-      onOpenPullReports(report.id);
+      onReportReady(report.id);
 
       onNotify(describePullReportOutcome(report.year, report.status));
     } catch (err: any) {

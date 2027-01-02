@@ -83,7 +83,7 @@ const SyncStatusPage: React.FC<SyncStatusPageProps> = ({
     <div className="h-full w-full bg-canvas text-body">
       <div className="h-full flex flex-col">
         <PageHeader
-          title="同步狀態"
+          title="上傳同步"
           leftAction={<ArrowLeft size={26} />}
           onLeftAction={onClose}
           rightSlot={(

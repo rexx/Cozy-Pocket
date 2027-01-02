@@ -31,14 +31,14 @@ Cozy Pocket 是一款基於 **React 19** 開發的極簡風格智慧記帳應用
 *   透過 Google Apps Script 將資料自動備份至 Google Sheets。
 *   新增、更新、匯入、插入範例資料後會觸發同步。
 *   App 啟動後會自動補送尚未同步完成的資料。
-*   使用者可從設定頁手動指定年份，執行年度雲端同步，並依 `version` / `updatedAt` 自動雙向 merge。
+*   使用者可從同步設定的「年度同步」手動指定年份，執行年度雲端同步，並依 `version` / `updatedAt` 自動雙向 merge。
 *   每次年度雲端同步都會在本地保存完整報告，可回看變更紀錄與手動刪除報告。
 *   交易列表會顯示同步狀態點，且可從「同步狀態頁」查看待同步 / 同步中 / 已同步 / 失敗總覽。
 *   通知分工採用短 toast + 頁內詳細 status 的雙層設計，且兩者互斥：全部成功時只顯示底部輕量 toast；離線待同步、部分同步失敗或需要後續行動（例如「查看同步狀態」按鈕）時，只顯示頁內狀態卡片，不重複跳 toast。這條分工的文案與判斷集中在 `services/notificationMessageService.ts`，同步設定儲存、CSV 匯入、Tag 異動、商家更名四條流程共用同一份措辭（見 6.15）。
 *   需要使用者確認的危險操作使用 `sweetalert2` app 內對話框；交易新增、修改、刪除成功已改用底部輕量 toast，不再使用 `sweetalert2` 置中 auto-dismiss toast（`sweetalert2` 只保留互動確認對話框用途）。
 
 ### 3.1 Mock Sync API
-開發測試時可在「同步設定」點擊「使用 mock API」，系統會填入：
+開發測試時可在「同步設定 → 連線設定」點擊「使用 mock API」，系統會填入：
 
 ```text
 Sync API URL: mock://cloud-sync
@@ -178,9 +178,9 @@ this.version(2).stores({
 *   從設定總覽開啟子頁後重新載入，會保留目前子頁與原有瀏覽紀錄。按頁內返回或瀏覽器上一頁可回到總覽。捲動位置只在同一次掛載期間保留。
 *   「資料與設定」→「開發工具」顯示建置環境（Prod、Staging 或 PR #編號）、App 版本（package.json）、Git 提交短碼與建置時間（裝置本地時間）。環境由建置時的 PAGES_CHANNEL 決定，設定頁底部不再顯示。
 *   `商家管理`（設定子頁）：提供可搜尋與逐批載入的商家清單、受影響交易預覽與商家更名操作。
-*   `同步狀態`：顯示待同步／同步中／已同步／失敗統計、交易清單、預設隱藏已同步項目的篩選、詳細錯誤、手動同步入口，以及可直接點入編輯的交易項目。
+*   `上傳同步`：顯示待同步／同步中／已同步／失敗統計、交易清單、預設隱藏已同步項目的篩選、詳細錯誤、手動同步入口，以及可直接點入編輯的交易項目。
 *   `新增／編輯交易`：唯一保留的 overlay，會覆蓋在目前主頁面上，關閉後返回原頁；編輯模式底部會顯示單筆同步狀態與可用的單筆上傳操作。modal 開啟時不會自動 focus 金額輸入框，避免在 iPhone PWA 上一開啟就彈出虛擬鍵盤；使用者點擊欄位後再彈出。（切到 AI tab 時仍會自動 focus AI 輸入框，見 §6.2。）
-*   `同步狀態` 也會保留返回來源：從首頁進入返回首頁，從資料與設定進入則返回資料與設定。
+*   `上傳同步` 保留返回來源：從首頁返回首頁，從同步設定／連線設定進入則返回原頁。
 
 #### 6.5.2 導航地圖
 ```text
@@ -188,14 +188,15 @@ this.version(2).stores({
 ├─ 搜尋
 ├─ 統計
 ├─ 資料與設定
-└─ 同步狀態
+└─ 上傳同步
 
 資料與設定
 ├─ 偏好設定（設定子頁）
 ├─ AI 設定（設定子頁）
 ├─ 同步設定（設定子頁）
-│  ├─ 同步狀態
-│  └─ 同步紀錄
+│  ├─ 連線設定
+│  ├─ 上傳同步
+│  └─ 年度同步（執行與同步紀錄）
 ├─ Tag 管理（設定子頁）
 │  └─ 標籤詳情
 ├─ 商家管理（設定子頁）
@@ -207,7 +208,7 @@ this.version(2).stores({
 └─ 新增／編輯交易（overlay）
 ```
 
-*   `搜尋`、`統計`、`資料與設定`、`同步狀態` 都屬於主頁面層級。
+*   `搜尋`、`統計`、`資料與設定`、`上傳同步` 都屬於主頁面層級。
 *   `資料與設定` 已改為設定入口清單，偏好設定、AI 設定、同步設定、Tag 管理、商家管理、匯入匯出與開發工具各自進入設定子頁。
 *   `新增／編輯交易` 可從多個主頁面進入，但仍維持 overlay 呈現。
 
@@ -216,14 +217,14 @@ this.version(2).stores({
 *   `搜尋`：`components/SearchPage.tsx`
 *   `統計`：`components/MonthlyStatsPage.tsx`
 *   `資料與設定`：`components/SettingsPage.tsx`
-*   `同步狀態`：`components/SyncStatusPage.tsx`
-*   `同步紀錄`：`components/PullReportsPage.tsx`（從同步設定子頁進入）
+*   `上傳同步`：`components/SyncStatusPage.tsx`
+*   `年度同步`：`components/PullReportsPage.tsx`（同頁執行與查看同步紀錄）
 *   `新增／編輯交易` overlay：`components/AddTransactionModal.tsx`
 
 設定子頁內容（由 `SettingsPage` 依 `section` 切換 render）：
 *   `偏好設定`：`components/settings/PreferencesSection.tsx`
 *   `AI 設定`：`components/settings/AiSection.tsx`
-*   `同步設定`：`components/settings/SyncSection.tsx`（年度雲端同步 dialog 為 `components/settings/PullYearDialog.tsx`）
+*   `同步設定` 入口由 `SettingsPage` 呈現；`連線設定`：`components/settings/SyncSection.tsx`。年度雲端同步 dialog 為 `components/settings/PullYearDialog.tsx`。
 *   `Tag 管理`：`components/settings/TagManagementSection.tsx`
 *   `商家管理`：`components/settings/MerchantManagementSection.tsx`
 *   `商家詳情`、`標籤詳情`：`components/TransactionSummaryPage.tsx`
@@ -364,10 +365,10 @@ this.version(2).stores({
 *   設定 container 仍集中管理 Dexie 讀寫、CSV 匯入匯出流程與同步觸發，並以 callback 提供給各設定子頁；不再保留共用的 status state 或底部統一的訊息渲染。CSV 的解析、映射、匯出字串組裝與下載都在 `services/csvService.ts`，container 委由 `csvImportService` 建立匯入預覽及寫入，提交後觸發同步（見 6.1）。
 *   各區段元件不直接操作資料庫或同步服務（透過 container callback 觸發），但各自視情況以 `useState` 自管 inline status 訊息：全部成功時只顯示底部輕量 toast（不重複顯示頁內卡片，`PreferencesSection` 因此完全不再持有 inline status state）；離線待同步、部分同步失敗或需要後續行動（例如查看同步狀態）時才顯示頁內 status 卡片；前置條件未滿足的驗證訊息顯示 warning 卡片，例外與同步失敗顯示 error 卡片。切換子頁時前一頁訊息隨子頁卸載而消失。「本機寫入後補送同步」這類流程的措辭與 toast／status 去向由 `services/notificationMessageService.ts` 決定，區段只負責把結果送上畫面（見 6.15）。
 *   設定子頁的 inline 回饋共用 `components/settings/SettingsFeedbackCard.tsx`（`SettingsFeedbackCard` 卡片 + 包裝 `SettingsStatus` 的 `SettingsStatusCard`），success／error／warning／info 對應綠／紅／黃／青樣式，`idle` 不渲染；`SettingsStatusCard` 會依 type 加上對應圖示（成功打勾、錯誤驚嘆、警告三角、資訊 i）。`TagManagementSection`、`MerchantManagementSection` 的預覽卡與狀態卡，以及 `ImportExportSection` 的匯入預覽與還原預覽卡都使用此共用元件；預覽卡內的統計數字沿用卡片自身色階，不另外使用成功綠。
-*   `SyncSection` 只持有年度雲端同步 dialog 的開關與入口按鈕，dialog 本身是 `components/settings/PullYearDialog.tsx`，自管選取年份、送出中狀態與自己的 inline status；dialog 送出中不可關閉，關閉與導頁都透過 props callback 回到 `SyncSection` 與 `App.tsx`。`TagManagementSection` 與 `MerchantManagementSection` 另外自管各自的更名流程 state。
-*   同步紀錄中，ID、同步原因和 Before／After 快照共用一張卡片，底色和虛線標出變更值。點任一快照或單筆交易列，依 ID 編輯本機最新資料。失敗項目與本機已不存在的交易僅供查看。
+*   `PullReportsPage` 持有年度雲端同步 dialog 的開關與入口按鈕；`PullYearDialog` 自管選取年份、送出中狀態與 inline status，送出中不可關閉。`TagManagementSection` 與 `MerchantManagementSection` 另外自管各自的更名流程 state。
+*   同步紀錄中，ID、同步原因和 Before／After 快照共用一張卡片，底色和虛線標出變更值。點任一快照或單筆交易列，依 ID 編輯本機最新資料。失敗項目僅供查看；本機已不存在的交易點擊會提示，不會進入編輯或重新建立。
 *   在編輯器可逐欄套用歷史 Before 或 After 至草稿，未填可清空，長值可單行橫向捲動。收支與類別連動，金額與幣別分開選取且不換算，日期時間保留秒數，Tag 整組套用後仍可個別增刪。取消不寫入，儲存會檢查開啟時的交易版本、時間、內容與同步設定，建立新版本。離線保留待同步，歷史紀錄不變。
-*   年度雲端同步完成後會導航到「同步紀錄」頁（`SyncSection` 與 `PullYearDialog` 隨即卸載），無論成功、部分失敗或失敗都改以底部 toast 呈現結果摘要，詳細報告內容改看同步紀錄頁本身；`PullYearDialog` 的頁內 status 卡片只在 `onPullFromCloud` 拋出例外時出現，渲染在 overlay 之外，因此關閉 dialog 後仍看得到。
+*   年度雲端同步完成後留在「年度同步」頁並選取最新報告，無論成功、部分失敗或失敗都以底部 toast 呈現結果摘要，詳細報告在同頁查看；`PullYearDialog` 的頁內 status 卡片只在 `onPullFromCloud` 拋出例外時出現，渲染在 overlay 之外，因此關閉 dialog 後仍看得到。
 *   `TagManagementSection` 與 `MerchantManagementSection` 各自以 `useState` 持有選取的 tag／商家、新名稱輸入、預覽結果、送出狀態、相關交易與 inline status；container 只透過 props 傳入資料來源與 preview／replace 或 rename／get-transactions／`onDataChange`／`onOpenSyncProgress` 等 callback，不再保留這兩條流程的 state 或 handler。Tag 的兩個 callback 為 `onPreviewTagReplacement` 與 `onReplaceTag`，兩者都接受 replacement tag 陣列，空陣列即代表移除。
 *   這兩個更名子頁的選取與預覽 state 與「目前開啟的子頁」綁定；切換到其他設定子頁再返回時子頁會重新掛載，選取與預覽會重置為初始狀態（刻意行為）。
 *   「開發工具」的 Toast 測試沿用全域通知。短訊息觀察一般顯示時間，長訊息測試兩行截斷與延長停留，連續通知測試快速替換、重複文案與退場時機。重新測試或離開子頁會取消尚未送出的通知。測試不寫入交易或設定，也不觸發同步。

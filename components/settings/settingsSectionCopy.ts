@@ -9,7 +9,11 @@ export const SETTINGS_SECTION_COPY = {
   },
   sync: {
     title: '同步設定',
-    description: '設定雲端同步，並查看同步狀態。',
+    description: '管理連線、交易上傳與年度資料同步。',
+  },
+  'sync-connection': {
+    title: '連線設定',
+    description: '管理雲端網址與 Token。',
   },
   tags: {
     title: 'Tag 管理',

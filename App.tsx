@@ -7,7 +7,7 @@ import { format, isSameDay, isWithinInterval, endOfDay, addDays } from 'date-fns
 import { AlertCircle, X } from 'lucide-react';
 import TransactionItem from './components/TransactionItem';
 import { useTransactionModal } from './useTransactionModal';
-import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState } from './appHistory';
+import { browserNavigation, canGoBackInApp, readAppHistory, type AppHistoryState, type SyncReturnView } from './appHistory';
 import { getSettingsSection, getSettingsView, type AppView } from './settingsRoutes';
 import LazyPanel from './components/LazyPanel';
 import SearchHeader from './components/SearchHeader';
@@ -154,7 +154,6 @@ const App: React.FC = () => {
   const [excludedSubCategoryKeys, setExcludedSubCategoryKeys] = useState<string[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [pullReports, setPullReports] = useState<PullReport[]>([]);
-  const [focusedPullReportId, setFocusedPullReportId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const {
     isModalOpen, modalInstanceKey, editingTransaction, reportContext, prefilledTransaction,
@@ -523,19 +522,16 @@ const App: React.FC = () => {
     return Array.from(years).sort((a, b) => Number(b) - Number(a));
   }, [transactions]);
 
-  const openSyncStatusFrom = useCallback((origin: 'home' | 'settings') => {
+  const openSyncStatusFrom = useCallback((origin: SyncReturnView) => {
     setSyncReturnView(origin);
     setActiveView('sync');
   }, []);
 
-  const openPullReportsPage = useCallback((reportId?: string) => {
-    if (reportId) {
-      setFocusedPullReportId(reportId);
-    }
+  const openPullReportsPage = useCallback(() => {
     setActiveView('pull-reports');
   }, []);
 
-  const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: 'home' | 'settings') => {
+  const navigateBack = useCallback((fallbackView: AppView, fallbackSyncReturnView?: SyncReturnView) => {
     const currentState = window.history.state as AppHistoryState | null;
     if (canGoBackInApp(currentState, window.history.length, browserNavigation())) {
       window.history.back();
@@ -905,7 +901,7 @@ const App: React.FC = () => {
             onCloseSection={() => navigateBack(
               settingsSection && (activeView === 'settings-merchant-detail' || activeView === 'settings-tag-detail')
                 ? getSettingsView(settingsSection)
-                : 'settings'
+                : activeView === 'settings-sync-connection' ? 'settings-sync' : 'settings'
             )}
             onOpenSection={(section) => setActiveView(getSettingsView(section))}
             onDataChange={refreshData}
@@ -913,10 +909,8 @@ const App: React.FC = () => {
             onPreviewDeleteExamples={previewSampleTransactions}
             onDeleteExamples={deleteSampleTransactions}
             onTriggerSync={triggerPendingSync}
-            onOpenSyncProgress={() => openSyncStatusFrom('settings')}
+            onOpenSyncProgress={() => openSyncStatusFrom(activeView === 'settings-sync' || activeView === 'settings-sync-connection' ? activeView : 'settings')}
             onOpenPullReports={openPullReportsPage}
-            onPullFromCloud={pullYearFromCloud}
-            pullYearOptions={pullYearOptions}
             onNotify={showToast}
             isOffline={isOfflineMode}
             preferences={preferences}
@@ -944,15 +938,17 @@ const App: React.FC = () => {
       <div className="flex flex-col h-full w-full bg-canvas overflow-hidden relative font-sans text-body">
         <ErrorDisplay enabled={errorBannerVisible} errors={capturedErrors} onClear={clearErrors} />
         {toast && <Toast {...toast} />}
-        <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings')}>
+        <LazyPanel key="PullReportsPage" onClose={() => navigateBack('settings-sync')}>
           <PullReportsPage
             reports={pullReports}
             transactions={transactions}
             paymentMethodDisplayMode={paymentMethodDisplayMode}
             onEdit={editReportTransaction}
             onMissingTransaction={() => showToast('此筆交易已不存在')}
-            focusReportId={focusedPullReportId}
-            onClose={() => navigateBack('settings')}
+            pullYearOptions={pullYearOptions}
+            onPullFromCloud={pullYearFromCloud}
+            onNotify={showToast}
+            onClose={() => navigateBack('settings-sync')}
             onDeleteReport={deletePullReport}
           />
         </LazyPanel>
