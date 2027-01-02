@@ -1,7 +1,7 @@
 import { preview, staging } from '../../channel';
 import React, { useState } from 'react';
-import { CloudDownload, CloudUpload, Database, History, Save } from 'lucide-react';
-import { PullReport, SyncOutcome } from '../../types';
+import { Database, Save } from 'lucide-react';
+import { SyncOutcome } from '../../types';
 import SettingsSection, {
   sectionCyanButtonClassName,
   sectionInputClassName,
@@ -17,7 +17,6 @@ import {
 } from './settingsStatus';
 import { buildSyncedOperationMessage } from '../../services/notificationMessageService';
 import { SettingsStatusCard } from './SettingsFeedbackCard';
-import PullYearDialog from './PullYearDialog';
 
 const MOCK_SYNC_API_URL = 'mock://cloud-sync';
 const MOCK_SYNC_TOKEN = 'mock-token';
@@ -30,9 +29,6 @@ interface SyncSectionProps {
   setSyncToken: (value: string) => void;
   onSaveSyncConfig: (enableTestSheet: boolean) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
-  onOpenPullReports: (reportId?: string) => void;
-  onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
-  pullYearOptions: string[];
   onNotify: (message: string) => void;
   isOffline: boolean;
 }
@@ -45,14 +41,10 @@ const SyncSection: React.FC<SyncSectionProps> = ({
   setSyncToken,
   onSaveSyncConfig,
   onOpenSyncProgress,
-  onOpenPullReports,
-  onPullFromCloud,
-  pullYearOptions,
   onNotify,
   isOffline,
 }) => {
   const [status, setStatus] = useState<SettingsStatus>(idleStatus);
-  const [isPullDialogOpen, setIsPullDialogOpen] = useState(false);
   const openSyncProgressAction: SettingsStatusAction = { label: '查看同步狀態', onClick: onOpenSyncProgress };
 
   const [optIn, setOptIn] = React.useState(false);
@@ -76,11 +68,6 @@ const SyncSection: React.FC<SyncSectionProps> = ({
       type: 'info',
       message: '已填入 mock API 設定\n按「儲存同步設定」後即可使用本機 mock cloud 測試。',
     });
-  };
-
-  const openPullDialog = () => {
-    setStatus(idleStatus);
-    setIsPullDialogOpen(true);
   };
 
   return (
@@ -126,18 +113,6 @@ const SyncSection: React.FC<SyncSectionProps> = ({
               <Save size={16} />
               {staging && !optIn ? '清除測試連線，使用 mock' : '儲存同步設定'}
             </button>}
-            <button type="button" onClick={onOpenSyncProgress} className={sectionSecondaryButtonClassName}>
-              <CloudUpload size={16} />
-              開啟同步狀態頁
-            </button>
-            <button type="button" onClick={openPullDialog} className={sectionSecondaryButtonClassName}>
-              <CloudDownload size={16} />
-              執行年度雲端同步
-            </button>
-            <button type="button" onClick={() => onOpenPullReports()} className={sectionSecondaryButtonClassName}>
-              <History size={16} />
-              查看同步紀錄
-            </button>
             {!staging && !preview && <button type="button" onClick={handleUseMockSyncConfig} className={sectionSecondaryButtonClassName}>
               <Database size={16} />
               使用 mock API
@@ -153,14 +128,6 @@ const SyncSection: React.FC<SyncSectionProps> = ({
 
       <SettingsStatusCard status={status} />
 
-      <PullYearDialog
-        isOpen={isPullDialogOpen}
-        onClose={() => setIsPullDialogOpen(false)}
-        pullYearOptions={pullYearOptions}
-        onPullFromCloud={onPullFromCloud}
-        onOpenPullReports={onOpenPullReports}
-        onNotify={onNotify}
-      />
     </SettingsSection>
   );
 };

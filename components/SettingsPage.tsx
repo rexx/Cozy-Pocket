@@ -8,13 +8,15 @@ import {
   ArrowUpDown,
   ChevronRight,
   CloudUpload,
+  ArrowDownUp,
+  Link2,
   Globe,
   Sparkles,
   Store,
   Tags,
   type LucideIcon,
 } from 'lucide-react';
-import { PullReport, SyncOutcome, Transaction } from '../types';
+import { SyncOutcome, Transaction } from '../types';
 import { db } from '../db';
 import { format } from 'date-fns';
 import type { AppPreferences } from '../services/appPreferences';
@@ -50,9 +52,7 @@ interface SettingsPageProps {
   onDeleteExamples: (ids: string[]) => Promise<number>;
   onTriggerSync: (label: string) => Promise<SyncOutcome>;
   onOpenSyncProgress: () => void;
-  onOpenPullReports: (reportId?: string) => void;
-  onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
-  pullYearOptions: string[];
+  onOpenPullReports: () => void;
   onNotify: (message: string) => void;
   isOffline: boolean;
   preferences: AppPreferences;
@@ -75,6 +75,7 @@ const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
   preferences: 'rgba(34,211,238,0.1)',
   ai: 'rgba(34,211,238,0.1)',
   sync: 'rgba(99,102,241,0.12)',
+  'sync-connection': 'rgba(99,102,241,0.12)',
   tags: 'rgba(34,211,238,0.1)',
   merchant: 'rgba(245,158,11,0.12)',
   'import-export': 'rgba(245,158,11,0.12)',
@@ -82,7 +83,7 @@ const SECTION_GLOW_COLORS: Record<SettingsSectionPage | 'overview', string> = {
 };
 
 interface SettingsOverviewItem {
-  section: SettingsSectionPage;
+  section: SettingsSectionPage | 'upload' | 'annual';
   title: string;
   description: string;
   meta: string;
@@ -106,8 +107,6 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
   onTriggerSync,
   onOpenSyncProgress,
   onOpenPullReports,
-  onPullFromCloud,
-  pullYearOptions,
   onNotify,
   isOffline,
   preferences, onPreferencesChange,
@@ -237,10 +236,15 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
     },
   ];
 
-  const renderOverview = () => (
+  const syncItems: SettingsOverviewItem[] = [
+    { section: 'sync-connection', ...SETTINGS_SECTION_COPY['sync-connection'], meta: 'GAS URL / Token', icon: Link2, accentClassName: 'border-indigo-400/20 bg-indigo-500/12 text-indigo-200' },
+    { section: 'upload', title: '上傳同步', description: '上傳所有待同步交易、查看狀態與重試。', meta: '不限年份', icon: CloudUpload, accentClassName: 'border-indigo-400/20 bg-indigo-500/12 text-indigo-200' },
+    { section: 'annual', title: '年度同步', description: '依年份下載比對及回推資料，查看同步紀錄。', meta: '依年份雙向同步', icon: ArrowDownUp, accentClassName: 'border-indigo-400/20 bg-indigo-500/12 text-indigo-200' },
+  ];
+  const renderOverview = (items = overviewItems) => (
     <>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        {overviewItems.filter(item => !channel || item.section !== 'ai').map((item) => {
+        {items.filter(item => !channel || item.section !== 'ai').map((item) => {
           const Icon = item.icon;
 
           return (
@@ -248,8 +252,10 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
               key={item.section}
               type="button"
               onClick={() => {
-                overviewScroll.current = scrollArea.current?.scrollTop ?? 0;
-                onOpenSection(item.section);
+                if (!section) overviewScroll.current = scrollArea.current?.scrollTop ?? 0;
+                if (item.section === 'upload') onOpenSyncProgress();
+                else if (item.section === 'annual') onOpenPullReports();
+                else onOpenSection(item.section);
               }}
               className="group flex min-h-[9.5rem] items-stretch gap-4 rounded-[28px] border border-white/8 bg-white/[0.045] p-5 text-left shadow-[0_18px_50px_rgba(0,0,0,0.24)] backdrop-blur-sm transition-colors hover:bg-white/[0.065] active:scale-[0.99] sm:p-6"
             >
@@ -297,6 +303,8 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
           />
         );
       case 'sync':
+        return renderOverview(syncItems);
+      case 'sync-connection':
         return (
           <SyncSection
             testSheetEnabled={testSheetEnabled}
@@ -309,9 +317,6 @@ const SettingsPage: React.FC<SettingsPageProps> = ({
             setSyncToken={setSyncToken}
             onSaveSyncConfig={saveSyncConfig}
             onOpenSyncProgress={onOpenSyncProgress}
-            onOpenPullReports={onOpenPullReports}
-            onPullFromCloud={onPullFromCloud}
-            pullYearOptions={pullYearOptions}
             onNotify={onNotify}
             isOffline={isOffline}
           />

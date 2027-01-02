@@ -32,7 +32,7 @@ async function open(entry, transactions, category) {
       failed: 0, pushedBackToCloud: 0, [entry.action]: 1 },
   };
   await act(async () => root.render(
-    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} onMissingTransaction={onMissingTransaction} />
+    <PullReportsPage reports={[report]} transactions={transactions} onEdit={onEdit} onMissingTransaction={onMissingTransaction} pullYearOptions={[]} onPullFromCloud={vi.fn()} onNotify={vi.fn()} />
   ));
   await act(async () => Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes(category)).click());
   expect(document.body.textContent).not.toContain('編輯交易');
@@ -134,4 +134,31 @@ test('unchanged tag chips and amount stay plain on a currency and tag change', a
   const b = { ...a, tags: 'common new', currency: 'USD' };
   await open({ ...pair, before: a, after: b }, [b], '雲端覆蓋本機');
   expect(Array.from(document.querySelectorAll('mark')).map(m => m.textContent)).toEqual(['JPY', '#old', 'USD', '#new']);
+});
+
+
+test('annual sync stays on its history page, with an action even before the first report', async () => {
+  const newReport = { id:'new-report', createdAt:456, year:'2026', status:'success', entries:[],
+    summary: { fetched:0, insertedFromCloud:0, updatedFromCloud:0, unchanged:0, failed:0, pushedBackToCloud:0 } };
+  const oldReport = { ...newReport, id:'old-report', createdAt:123, year:'2025' };
+  const pull = vi.fn(async () => ({ report:newReport }));
+  const notify = vi.fn();
+  const Harness = () => {
+    const [reports, setReports] = React.useState([]);
+    return <PullReportsPage reports={reports} transactions={[]} pullYearOptions={['2026','2025']}
+       onPullFromCloud={async year => { const result = await pull(year); setReports([oldReport,result.report]); return result; }} onNotify={notify} />;
+  };
+  await act(async () => root.render(<Harness />));
+  expect(document.body.textContent).toContain('目前還沒有同步紀錄');
+  const button = label => Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === label);
+  await act(async () => button('執行年度雲端同步').click());
+  expect(pull).not.toHaveBeenCalled();
+  await act(async () => button('取消').click());
+  expect(pull).not.toHaveBeenCalled();
+  await act(async () => button('執行年度雲端同步').click());
+  await act(async () => button('開始同步').click());
+  expect(pull).toHaveBeenCalledWith('2026');
+  expect(notify).toHaveBeenCalledOnce();
+  expect(document.querySelector('h2').textContent).toBe('2026 年同步報告');
+  expect(button('執行年度雲端同步')).toBeTruthy();
 });

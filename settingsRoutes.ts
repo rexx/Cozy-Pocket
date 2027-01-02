@@ -8,6 +8,7 @@ export type AppView =
   | 'settings-preferences'
   | 'settings-ai'
   | 'settings-sync'
+  | 'settings-sync-connection'
   | 'settings-tags'
   | 'settings-tag-detail'
   | 'settings-merchant'
@@ -21,6 +22,7 @@ const SETTINGS_SECTION_VIEW_MAP: Record<SettingsSectionPage, AppView> = {
   preferences: 'settings-preferences',
   ai: 'settings-ai',
   sync: 'settings-sync',
+  'sync-connection': 'settings-sync-connection',
   tags: 'settings-tags',
   merchant: 'settings-merchant',
   'import-export': 'settings-import-export',
@@ -31,6 +33,7 @@ const SETTINGS_VIEW_SECTION_MAP: Partial<Record<AppView, SettingsSectionPage>> =
   'settings-preferences': 'preferences',
   'settings-ai': 'ai',
   'settings-sync': 'sync',
+  'settings-sync-connection': 'sync-connection',
   'settings-tags': 'tags',
   'settings-tag-detail': 'tags',
   'settings-merchant': 'merchant',

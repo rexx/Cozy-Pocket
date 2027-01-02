@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { canGoBackInApp, readAppHistory } from '../appHistory';
 
-it.each(['settings-danger', 'settings-sync', 'settings-merchant-detail'])(
+it.each(['settings-danger', 'settings-sync', 'settings-sync-connection', 'settings-merchant-detail'])(
   'restores %s even without a sync return target',
   (view) => expect(readAppHistory({ view })).toEqual({ view, syncReturnView: 'home' }),
 );
 
-it('keeps the settings return target on sync reload', () => {
-  const state = { view: 'sync', syncReturnView: 'settings' };
+it.each(['settings', 'settings-sync', 'settings-sync-connection'])('keeps the %s return target on sync reload', syncReturnView => {
+  const state = { view: 'sync', syncReturnView };
   expect(readAppHistory(state)).toEqual(state);
 });
 

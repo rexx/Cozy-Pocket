@@ -40,8 +40,8 @@ test('editing only the endpoint disables sync until a fresh token is entered', a
     const results = await syncPendingTransactions();
     return { total: results.length, failed: 0, skippedOffline: false };
   };
-  await act(async () => root.render(<SettingsPage preferences={initialPreferences} section="sync" tagSummaries={[]} merchantSummaries={[]}
-    pullYearOptions={[]} onDataChange={() => {}} onNotify={notify} onTriggerSync={trigger} />));
+  await act(async () => root.render(<SettingsPage preferences={initialPreferences} section="sync-connection" tagSummaries={[]} merchantSummaries={[]}
+    onDataChange={() => {}} onNotify={notify} onTriggerSync={trigger} />));
   const token = document.querySelector('input[type=password]');
   const save = async () => {
     notify.mockClear();
@@ -81,13 +81,13 @@ test('a draft survives section changes but cannot overwrite an A-B-A backup rest
   const notify = vi.fn();
   const show = async section => {
     await act(async () => root.render(<SettingsPage preferences={initialPreferences} section={section}
-      tagSummaries={[]} merchantSummaries={[]} pullYearOptions={[]} onDataChange={() => {}}
+      tagSummaries={[]} merchantSummaries={[]} onDataChange={() => {}}
       onNotify={notify} onTriggerSync={trigger} />));
     await act(async () => { await db.transaction('rw', db.settings, () => db.settings.count()); });
   };
   root = createRoot(document.body.appendChild(document.createElement('div')));
   const token = () => document.querySelector('input[type=password]');
-  await show('sync');
+  await show('sync-connection');
   expect(token().value).toBe('fixture');
   change(token(), 'draft');
   await show('preferences');
@@ -95,7 +95,7 @@ test('a draft survives section changes but cannot overwrite an A-B-A backup rest
   await restoreSettingsBackup(backup('mock://cloud-sync'));
   const current = await readCredentials();
   expect(current.generation).not.toBe(opened.generation);
-  await show('sync');
+  await show('sync-connection');
   expect(token().value).toBe('draft');
   await act(async () => {
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('儲存同步設定')).click();
@@ -110,6 +110,30 @@ test('a draft survives section changes but cannot overwrite an A-B-A backup rest
   expect(token().value).toBe('draft');
   act(() => root.unmount());
   root = createRoot(document.body.appendChild(document.createElement('div')));
-  await show('sync');
+  await show('sync-connection');
   expect(token().value).toBe('fixture');
+});
+
+
+test('sync overview exposes three navigation-only entries without editing or saving credentials', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  HTMLElement.prototype.scrollTo = vi.fn();
+  await db.open();
+  await db.settings.bulkPut([{ key: 'syncApiUrl', value: 'https://demo.invalid' }, { key: 'syncToken', value: 'fixture' }]);
+  const credentials = await readCredentials();
+  const openSection = vi.fn(), openUpload = vi.fn(), openAnnual = vi.fn(), trigger = vi.fn();
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => root.render(<SettingsPage preferences={initialPreferences} section="sync" tagSummaries={[]} merchantSummaries={[]}
+    onOpenSection={openSection} onOpenSyncProgress={openUpload} onOpenPullReports={openAnnual}
+    onDataChange={vi.fn()} onNotify={vi.fn()} onTriggerSync={trigger} />));
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  const buttons = Array.from(document.querySelectorAll('button'));
+  for (const name of ['連線設定', '上傳同步', '年度同步']) {
+    await act(async () => buttons.find(b => b.querySelector('h3')?.textContent === name).click());
+  }
+  expect(openSection).toHaveBeenCalledWith('sync-connection');
+  expect(openUpload).toHaveBeenCalledOnce();
+  expect(openAnnual).toHaveBeenCalledOnce();
+  expect(trigger).not.toHaveBeenCalled();
+  expect(await readCredentials()).toEqual(credentials);
 });

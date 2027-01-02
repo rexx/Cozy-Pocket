@@ -1,10 +1,12 @@
 import { isPullReport } from '../services/pullReportValidationService';
 import { reportHistory, changedFields, type ReportHistory } from '../services/transactionRevision';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, FileSearch, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowDownUp, FileSearch, Trash2 } from 'lucide-react';
 import { PaymentMethodDisplayMode, PullReport, PullReportEntry, Transaction } from '../types';
 import PageHeader from './PageHeader';
 import TransactionItem from './TransactionItem';
+import PullYearDialog from './settings/PullYearDialog';
+import { sectionCyanButtonClassName } from './settings/SettingsSection';
 
 interface PullReportsPageProps {
   reports: PullReport[];
@@ -14,7 +16,9 @@ interface PullReportsPageProps {
   onMissingTransaction: () => void;
   onClose: () => void;
   onDeleteReport: (reportId: string) => Promise<void>;
-  focusReportId?: string;
+  pullYearOptions: string[];
+  onPullFromCloud: (year: string) => Promise<{ report: PullReport }>;
+  onNotify: (message: string) => void;
 }
 
 const STATUS_UI: Record<PullReport['status'], { label: string; className: string }> = {
@@ -107,14 +111,15 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
   transactions, paymentMethodDisplayMode, onEdit, onMissingTransaction,
   onClose,
   onDeleteReport,
-  focusReportId,
+  pullYearOptions, onPullFromCloud, onNotify,
 }) => {
   const reports = useMemo(() => storedReports.filter(isPullReport), [storedReports]);
   const skipped = storedReports.length - reports.length;
-  const [selectedReportId, setSelectedReportId] = useState<string>(focusReportId || reports[0]?.id || '');
+  const [selectedReportId, setSelectedReportId] = useState<string>(reports[0]?.id || '');
   const [reportIdPendingDelete, setReportIdPendingDelete] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<ReportCategory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isPullDialogOpen, setIsPullDialogOpen] = useState(false);
 
   useEffect(() => {
     if (reports.length === 0) {
@@ -204,13 +209,19 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
   return (
     <div className="flex h-full w-full flex-col bg-[#1a1c2c] text-slate-200">
       <PageHeader
-        title="同步紀錄"
+        title="年度同步"
         leftAction={<ArrowLeft size={26} />}
         onLeftAction={onClose}
       />
 
       <div className="flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.1),_transparent_28%),linear-gradient(180deg,_#1f2235_0%,_#171a29_48%,_#121520_100%)] px-4 py-6 sm:px-6">
         <div className="mx-auto max-w-6xl space-y-6 pb-10">
+          <button type="button" onClick={() => setIsPullDialogOpen(true)} className={`w-full ${sectionCyanButtonClassName}`}>
+            <ArrowDownUp size={16} /> 執行年度雲端同步
+          </button>
+          <PullYearDialog isOpen={isPullDialogOpen} onClose={() => setIsPullDialogOpen(false)}
+            pullYearOptions={pullYearOptions} onPullFromCloud={onPullFromCloud} onNotify={onNotify}
+            onReportReady={id => { setSelectedReportId(id); setSelectedCategory(null); }} />
           {skipped > 0 && <p className="text-amber-200">略過 {skipped} 筆格式異常的同步紀錄，原始資料仍在本機。</p>}
           {reports.length === 0 ? (
             <div className="rounded-[28px] border border-dashed border-white/10 bg-white/[0.035] px-6 py-10 text-center">
@@ -219,7 +230,7 @@ const PullReportsPage: React.FC<PullReportsPageProps> = ({
               </div>
               <p className="mt-4 text-sm font-black text-white">目前還沒有同步紀錄</p>
               <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                從設定頁執行年度雲端同步後，完整報告會保存在本機，之後可在這裡回看。
+                執行年度雲端同步後，完整報告會保存在本機。
               </p>
             </div>
           ) : (
